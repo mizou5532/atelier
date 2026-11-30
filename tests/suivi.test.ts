@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { synchroniser } from "../worker/synchro";
 import { api } from "./aide";
@@ -63,12 +63,19 @@ describe("suivi", () => {
   });
 
   it("résumé de la semaine", async () => {
-    await synchroniser(e, new Date("2026-11-23T20:00:00Z"), faux());
-    const s = (await (await api("/api/semaine")).json()) as any;
-    expect(s).toHaveProperty("actifs");
-    expect(s).toHaveProperty("echecs");
-    expect(s).toHaveProperty("endormis");
-    expect(s.actifs.map((p: any) => p.nom)).toContain("Pistes");
+    // La semaine se calcule d'après l'heure courante : on la fixe au jour des données d'essai.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T20:00:00Z"));
+    try {
+      await synchroniser(e, new Date("2026-11-23T20:00:00Z"), faux());
+      const s = (await (await api("/api/semaine")).json()) as any;
+      expect(s).toHaveProperty("actifs");
+      expect(s).toHaveProperty("echecs");
+      expect(s).toHaveProperty("endormis");
+      expect(s.actifs.map((p: any) => p.nom)).toContain("Pistes");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("changer l'icône d'un projet", async () => {
