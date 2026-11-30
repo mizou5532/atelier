@@ -5,6 +5,7 @@ import { Barre, Pastille } from "../composants/CarteProjet";
 import { couleur } from "../composants/couleurs";
 import { LienInterne } from "../composants/Lien";
 import { naviguer } from "../App";
+import { Apercu } from "../composants/Apercu";
 
 const ORIGINE_LOGO: Record<string, string> = {
   projet: "trouvé dans le projet", site: "trouvé sur le site", ia: "dessiné par l'IA", retire: "retiré : l'émoji est utilisé",
@@ -40,6 +41,8 @@ export function Projet({ id }: { id?: number }) {
           <p className="discret">{NOMS_STATUTS[d.statut]} · dernière activité {d.derniere.relatif}{d.derniere.aLaMain ? " (à la main)" : ""}</p>
         </div>
       </header>
+
+      {(d.site || d.apercu) && <PhotoDuSite d={d} recharger={charger} />}
 
       {d.ficheAVerifier && <p className="bandeau">Fiche à vérifier : le fichier ETAT.md de ce projet est illisible ou incomplet. Les dernières bonnes valeurs restent affichées.</p>}
 
@@ -201,6 +204,41 @@ function Jalons({ d: brut, agir }: { d: DetailVue; agir: (a: () => Promise<unkno
       {d.jalonsEtat === "propose" && <div className="choix"><button className="bouton-fort" onClick={() => agir(() => api.validerJalons(d.id))}>Valider ces jalons</button></div>}
       {ajout}
       {d.jalons.length > 0 && <div className="choix"><button onClick={() => { if (confirm("Effacer ces jalons et en demander de nouveaux à l'agent?")) agir(() => api.regenererJalons(d.id)); }}>Refaire la proposition</button></div>}
+    </section>
+  );
+}
+
+const ETATS_PHOTO: Record<"ok" | "cadenas" | "echec", string> = {
+  ok: "Photo reprise.",
+  cadenas: "Le site est fermé par un cadenas (connexion demandée) : Atelier ne peut pas le photographier.",
+  echec: "Le site n'a pas répondu à temps. Réessaie dans un moment.",
+};
+
+/** La photo du site, prise par Atelier, avec un bouton pour la reprendre tout de suite. */
+function PhotoDuSite({ d, recharger }: { d: DetailVue; recharger: () => Promise<void> }) {
+  const [attente, setAttente] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const reprendre = async () => {
+    setAttente(true); setMessage(null);
+    try { const r = await api.reprendrePhoto(d.id); setMessage(ETATS_PHOTO[r.etat]); await recharger(); }
+    catch { setMessage("La photo n'a pas pu être prise. Réessaie dans un moment."); }
+    setAttente(false);
+  };
+  const etat = d.apercuEtat === "cadenas" ? ETATS_PHOTO.cadenas
+    : d.apercu ? `Photo prise ${d.apercuQuand ?? ""}`.trim() + (d.apercuEtat === "echec" ? " · le dernier essai a échoué" : "")
+    : "Atelier prend la photo au prochain passage (toutes les 15 minutes).";
+  return (
+    <section className="carte photo-site">
+      <div className="photo-site-image">
+        {d.site ? <a href={d.site} target="_blank" rel="noreferrer" aria-label={`Ouvrir le site de ${d.nom}`}><Apercu carte={d} /></a> : <Apercu carte={d} />}
+      </div>
+      <div className="photo-site-texte">
+        <h2>Le site</h2>
+        {d.site && <a className="photo-site-adresse" href={d.site} target="_blank" rel="noreferrer">{d.site.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a>}
+        <p className="discret">{etat}</p>
+        {message && <p role="status" className="fort">{message}</p>}
+        {d.site && <div className="choix"><button onClick={reprendre} disabled={attente}>{attente ? "Photo en cours…" : "Reprendre la photo"}</button></div>}
+      </div>
     </section>
   );
 }

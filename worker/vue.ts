@@ -20,6 +20,28 @@ export function depotPrincipal(p: ProjetBrut, depots: DepotBrut[]): DepotBrut | 
   return tri.find((d) => d.fiche_json) ?? tri[0];
 }
 
+const LIEN_SITE = /^(site|site web|app|appli|application|en ligne|démo|demo)$/i;
+
+/** L'adresse du site du projet : celle de GitHub, sinon celle trouvée par la découverte, sinon un lien nommé « Site ». */
+export function siteDuProjet(principal: DepotBrut | undefined, liens: { nom: string; url: string }[]): string | null {
+  const choix = principal?.site || principal?.site_trouve || liens.find((l) => LIEN_SITE.test(l.nom.trim()))?.url || null;
+  return choix && /^https?:\/\//i.test(choix) ? choix : null;
+}
+
+/** Liens rapides sans doublon : même adresse ou même nom (« site » et « Site ») ne comptent qu'une fois. */
+export function liensSansDoublon(liens: { nom: string; url: string }[]): { nom: string; url: string }[] {
+  const adresses = new Set<string>(); const noms = new Set<string>();
+  const garde: { nom: string; url: string }[] = [];
+  for (const l of liens) {
+    const a = l.url.replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+    const n = l.nom.trim().toLowerCase();
+    if (adresses.has(a) || noms.has(n)) continue;
+    adresses.add(a); noms.add(n);
+    garde.push({ nom: l.nom.trim().charAt(0).toUpperCase() + l.nom.trim().slice(1), url: l.url });
+  }
+  return garde;
+}
+
 export type JalonBrut = { id: number; projet_id: number; titre: string; fait: number; coche_par: "ia" | "main" | null };
 
 export type HistoBrut = { projet_id: number; jour: string; avancement: number };
@@ -37,8 +59,9 @@ export function construireCarte(p: ProjetBrut, depots: DepotBrut[], liens: { nom
   const faits = jalons.filter((j) => j.fait).length;
   const pctJalons = jalonsValides ? Math.round((faits / jalons.length) * 100) : undefined;
   const derniere = derniereActivite(depots, p.modifie_le);
-  const rapides = [...liens];
-  if (principal) rapides.push({ nom: "GitHub", url: principal.url });
+  const rapides = liensSansDoublon([...liens, ...(principal ? [{ nom: "GitHub", url: principal.url }] : [])]);
+  const site = siteDuProjet(principal, liens);
+  const description = principal?.description?.trim() || p.notes.split(/\n/).map((l) => l.trim()).find(Boolean)?.slice(0, 200) || null;
   return {
     id: p.id, nom: p.nom, couleur: p.couleur, initiales: initiales(p.nom), statut,
     derniere: { ...derniere, relatif: relatif(derniere.quand, maintenant) },
@@ -48,6 +71,9 @@ export function construireCarte(p: ProjetBrut, depots: DepotBrut[], liens: { nom
     enTravail: Boolean(fiche?.enCours), ficheAVerifier: principal?.fiche_etat === "a_verifier", estimeParIA: Boolean(resume) && pctJalons === undefined, jalonsAValider: p.jalons_etat === "propose",
     icone: p.icone ?? null,
     logo: p.logo ? `/api/projets/${p.id}/logo?v=${p.logo_maj ?? "1"}` : null,
+    apercu: p.apercu ? `/api/projets/${p.id}/apercu?v=${encodeURIComponent(p.apercu_maj ?? "1")}` : null,
+    apercuEtat: p.apercu_etat ?? null,
+    site, description,
     historique: histo.filter((h) => h.jour >= new Date(maintenant.getTime() - 30 * 86_400_000).toISOString().slice(0, 10)).map((h) => ({ jour: h.jour, avancement: h.avancement })),
     deltaSemaine: (() => {
       const actuel = p.avancement ?? ficheReelle?.avancement ?? pctJalons ?? resume?.avancement ?? null;
@@ -117,6 +143,7 @@ export async function construireDetail(db: D1Database, id: number, maintenant: D
     commits: _principal ? JSON.parse(_principal.commits_json) : [],
     jalonsEtat: p.jalons_etat ?? "aucun",
     logoSource: p.logo_source ?? null,
+    apercuQuand: p.apercu_maj ? relatif(p.apercu_maj, maintenant) : null,
     jalons: siensJalons.map((j) => ({ id: j.id, titre: j.titre, fait: !!j.fait, cochePar: j.coche_par })),
   };
 }

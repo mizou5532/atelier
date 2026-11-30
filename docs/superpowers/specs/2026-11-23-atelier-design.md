@@ -236,6 +236,15 @@ La phrase fonctionne dans n'importe quel outil : Claude Code sur l'un ou l'autre
 - L'agent lit aussi `AGENTS.md`, `CLAUDE.md`, la dernière conception et le dernier plan du dossier `docs` pour ses résumés et ses jalons.
 - Toujours en lecture seule : rien n'est écrit dans les dépôts.
 
+### 9.7 ter Dispositions de l'accueil et photos des sites (ajout du 30 novembre 2026)
+
+- Le propriétaire choisit dans **Réglages → Disposition** comment ses projets en cours sont présentés : **Cartes** (la présentation d'origine), **Vitrine** (la photo de chaque appli, son logo posé dessus, une ligne de description et une étiquette d'état) ou **Étagère** (un grand écran pour un projet à la fois, une étagère de vignettes pour changer, au clic ou aux flèches). Les maquettes des 12 styles proposés : https://claude.ai/artifact/4dthH5zesFEZqZ2Jr6cFkZ (A et B retenus).
+- **Photo du site** : Atelier ouvre lui-même la page d'accueil du site de chaque projet avec le navigateur de Cloudflare (liaison `NAVIGATEUR`, comprise dans le forfait Workers Paid), et en garde une photo dans la base. Au plus 2 photos par passage, pas plus d'un essai toutes les 6 h par projet; la photo est reprise après un changement poussé ou après 3 jours. Bouton « Reprendre la photo » dans la fiche du projet.
+- Un site fermé par un cadenas (Cloudflare Access, page de connexion, 401/403) n'est **pas** photographié : l'affiche dit « Site protégé par un cadenas ». Sans site : « Pas de site en ligne ». Rien n'est inventé.
+- **Logos** : même taille partout, rien de rogné. L'interface regarde les bords du logo : plein (rogné en carré arrondi), icône qui a déjà sa forme (montrée entière) ou dessin sur fond transparent (posé sur une tuile douce aux couleurs du projet).
+- **Description** : celle du dépôt sur GitHub, sinon la première ligne des notes du propriétaire. Les liens rapides en double (« site » et « Site ») ne s'affichent qu'une fois.
+- Toujours en lecture seule : la photo ne clique sur rien et n'envoie rien.
+
 ### 9.8 Synchronisation avec GitHub
 
 - Une minuterie toutes les 15 minutes, et le bouton « Rafraîchir ».

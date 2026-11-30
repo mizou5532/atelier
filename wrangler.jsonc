@@ -12,6 +12,7 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "atelier", "database_id": "ebcab391-db5a-4407-bc42-a36ae7a3bba1", "migrations_dir": "migrations" }
   ],
+  "browser": { "binding": "NAVIGATEUR" },
   "workers_dev": true,
   "preview_urls": false,
   "vars": {

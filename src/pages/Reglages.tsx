@@ -3,13 +3,25 @@ import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { ChoixTheme } from "../composants/ChoixTheme";
 import { changerPreferences, usePreferences } from "../preferences";
-import { ACCENTS } from "../../shared/historique";
+import { ACCENTS, DISPOSITIONS, type Disposition } from "../../shared/historique";
 
 type R = Awaited<ReturnType<typeof api.reglages>> & { historique?: { commits: number; depots: number; complets: number } };
 
 const NOMS_ACCENTS: Record<(typeof ACCENTS)[number], { nom: string; couleur: string }> = {
   indigo: { nom: "Indigo", couleur: "#4F46E5" }, vert: { nom: "Vert", couleur: "#16A34A" }, orange: { nom: "Orange", couleur: "#EA580C" },
   rose: { nom: "Rose", couleur: "#DB2777" }, bleu: { nom: "Bleu", couleur: "#2563EB" }, ardoise: { nom: "Ardoise", couleur: "#334155" },
+};
+
+const NOMS_DISPOSITIONS: Record<Disposition, { nom: string; texte: string }> = {
+  cartes: { nom: "Cartes", texte: "La présentation d'origine : barre d'avancement, étapes et liens sur chaque carte." },
+  vitrine: { nom: "Vitrine", texte: "La photo de chaque appli, son logo et où elle en est." },
+  etagere: { nom: "Étagère", texte: "Un grand écran pour un projet à la fois, une étagère pour changer." },
+};
+
+const SCHEMAS: Record<Disposition, JSX.Element> = {
+  cartes: <>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i}><b /><b /><b /></i>)}</>,
+  vitrine: <>{[0, 1, 2, 3, 4, 5].map((i) => <i key={i}><u /><b /></i>)}</>,
+  etagere: <><em><u /></em><span>{[0, 1, 2, 3, 4].map((i) => <u key={i} />)}</span></>,
 };
 
 function Case({ nom, coche, changer }: { nom: string; coche: boolean; changer: (v: boolean) => void }) {
@@ -31,6 +43,20 @@ export function Reglages(_props: { id?: number }) {
     <main className="page page-fiche">
       <LienInterne vers="/" className="retour">‹ Accueil</LienInterne>
       <h1>Réglages</h1>
+
+      <section className="carte">
+        <h2>Disposition</h2>
+        <p className="discret">Comment tes projets en cours sont présentés sur l'accueil. Tu peux changer quand tu veux.</p>
+        <div className="dispositions" role="group" aria-label="Disposition de l'accueil">
+          {DISPOSITIONS.map((d) => (
+            <button key={d} aria-pressed={p.disposition === d} className={p.disposition === d ? "disposition choisie" : "disposition"} onClick={() => changerPreferences({ disposition: d })}>
+              <span className={`schema schema-${d}`} aria-hidden="true">{SCHEMAS[d]}</span>
+              <strong>{NOMS_DISPOSITIONS[d].nom}</strong>
+              <span className="discret">{NOMS_DISPOSITIONS[d].texte}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section className="carte">
         <h2>Apparence</h2>

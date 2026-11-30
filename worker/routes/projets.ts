@@ -6,6 +6,7 @@ import { construireAccueil, construireActivite, construireDetail, construireJour
 import { fusionnerPreferences, schemaPreferences } from "../../shared/historique";
 import { construireQuotas } from "./quotas";
 import { corps, invalide } from "./outils";
+import { noterPhoto, photographeNavigateur, type Photo } from "../apercu";
 
 export const PALETTE = ["violet", "orange", "vert", "bleu", "rose", "ambre"];
 const urlHttp = z.string().url().refine((u) => /^https?:\/\//i.test(u), "http(s) seulement");
@@ -115,6 +116,31 @@ routesProjets.get("/projets/:id/logo", async (c) => {
     "content-type": m[1], "cache-control": "private, max-age=31536000, immutable",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff",
   });
+});
+
+/** La photo du site du projet (prise par Atelier). */
+routesProjets.get("/projets/:id/apercu", async (c) => {
+  const r = await c.env.DB.prepare("SELECT apercu FROM projets WHERE id = ?").bind(Number(c.req.param("id"))).first<{ apercu: string | null }>();
+  const m = r?.apercu?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i);
+  if (!m) return c.body(null, 404);
+  const octets = Uint8Array.from(atob(m[2]), (x) => x.charCodeAt(0));
+  return c.body(octets, 200, {
+    "content-type": m[1], "cache-control": "private, max-age=31536000, immutable",
+    "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff",
+  });
+});
+
+/** Reprendre la photo du site tout de suite. */
+routesProjets.post("/projets/:id/apercu", async (c) => {
+  const id = Number(c.req.param("id"));
+  const d = await construireDetail(c.env.DB, id, new Date());
+  if (!d) return c.json({ message: "Projet introuvable." }, 404);
+  if (!d.site) return c.json({ message: "Ce projet n'a pas de site à photographier." }, 409);
+  if (!c.env.NAVIGATEUR || c.env.SANS_NAVIGATEUR) return c.json({ message: "Le navigateur de Cloudflare n'est pas branché sur Atelier." }, 503);
+  let photo: Photo;
+  try { photo = await photographeNavigateur(c.env.NAVIGATEUR)(d.site); } catch (e) { console.error("Photo du site impossible", e); photo = { etat: "echec" }; }
+  await noterPhoto(c.env.DB, id, d.site, photo, new Date());
+  return c.json({ etat: photo.etat });
 });
 
 /** Demande à l'agent de chercher un logo à nouveau (au prochain passage, ou tout de suite avec « Rafraîchir »). */

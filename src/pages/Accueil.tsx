@@ -10,6 +10,8 @@ import { naviguer } from "../App";
 import { Calendrier } from "../composants/Calendrier";
 import { BasculeTheme } from "../composants/ChoixTheme";
 import { usePreferences } from "../preferences";
+import { Vitrine } from "../composants/Vitrine";
+import { Etagere } from "../composants/Etagere";
 
 const dateDuJour = () => {
   const t = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Montreal", weekday: "long", day: "numeric", month: "long" }).format(new Date());
@@ -88,10 +90,14 @@ export function Accueil() {
 
       {prefs.sections.quotas && vue.quotas.length > 0 && <section className="bulles" aria-label="Quotas IA">{vue.quotas.map((q) => <BulleQuota key={q.compteId} quota={q} />)}</section>}
 
-      <section aria-label="En cours" className="grille">
-        {vue.enCours.map((c) => <CarteProjet key={c.id} carte={c} />)}
-        {vue.enCours.length === 0 && <p className="discret">Aucun projet en cours.</p>}
-      </section>
+      {prefs.disposition === "vitrine" ? <Vitrine cartes={vue.enCours} />
+        : prefs.disposition === "etagere" ? <Etagere cartes={vue.enCours} />
+        : (
+          <section aria-label="En cours" className="grille">
+            {vue.enCours.map((c) => <CarteProjet key={c.id} carte={c} />)}
+            {vue.enCours.length === 0 && <p className="discret">Aucun projet en cours.</p>}
+          </section>
+        )}
 
       {prefs.sections.calendrier && <Calendrier />}
 

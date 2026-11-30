@@ -19,6 +19,7 @@ export const api = {
   modifierProjet: (id: number, corps: Record<string, unknown>) => appel(`/projets/${id}`, { method: "PATCH", corps }),
   retirerLogo: (id: number) => appel(`/projets/${id}`, { method: "PATCH", corps: { logo: null } }),
   chercherLogo: (id: number) => appel(`/projets/${id}/logo/chercher`, { method: "POST" }),
+  reprendrePhoto: (id: number) => appel(`/projets/${id}/apercu`, { method: "POST" }) as Promise<{ etat: "ok" | "cadenas" | "echec" }>,
   supprimerProjet: (id: number) => appel(`/projets/${id}`, { method: "DELETE" }),
   proposition: (id: number, champ: "statut" | "avancement", action: "accepter" | "ignorer") => appel(`/projets/${id}/propositions`, { method: "POST", corps: { champ, action } }),
   classer: (githubId: number, corps: { action: "nouveau" } | { action: "rattacher"; projetId: number } | { action: "masquer" }) => appel(`/depots/${githubId}/classer`, { method: "POST", corps }),
