@@ -3,8 +3,8 @@ projet: Atelier
 statut: en cours
 avancement: 97
 derniere_etape: Dispositions Vitrine et Étagère au choix dans Réglages, photos des sites prises par Atelier, logos uniformes
-prochaine_etape: Fusionner la PR #2, puis vérifier en ligne les photos des sites (premier passage dans les 15 min) et choisir sa disposition dans Réglages
-mis_a_jour: 2026-11-30 05:30
+prochaine_etape: Vérifier en ligne les photos des sites (2 par passage de 15 min) et choisir sa disposition dans Réglages; ensuite le script des quotas Claude (facultatif)
+mis_a_jour: 2026-11-30 05:20
 par: Claude Code
 liens:
   - Maquettes: https://claude.ai/artifact/Ty9PkEvXW2hRNGBn8owqD6
