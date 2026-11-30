@@ -72,6 +72,7 @@ export function construireCarte(p: ProjetBrut, depots: DepotBrut[], liens: { nom
     icone: p.icone ?? null,
     logo: p.logo ? `/api/projets/${p.id}/logo?v=${p.logo_maj ?? "1"}` : null,
     apercu: p.apercu ? `/api/projets/${p.id}/apercu?v=${encodeURIComponent(p.apercu_maj ?? "1")}` : null,
+    apercuEtat: p.apercu_etat ?? null,
     site, description,
     historique: histo.filter((h) => h.jour >= new Date(maintenant.getTime() - 30 * 86_400_000).toISOString().slice(0, 10)).map((h) => ({ jour: h.jour, avancement: h.avancement })),
     deltaSemaine: (() => {
@@ -142,7 +143,6 @@ export async function construireDetail(db: D1Database, id: number, maintenant: D
     commits: _principal ? JSON.parse(_principal.commits_json) : [],
     jalonsEtat: p.jalons_etat ?? "aucun",
     logoSource: p.logo_source ?? null,
-    apercuEtat: p.apercu_etat ?? null,
     apercuQuand: p.apercu_maj ? relatif(p.apercu_maj, maintenant) : null,
     jalons: siensJalons.map((j) => ({ id: j.id, titre: j.titre, fait: !!j.fait, cochePar: j.coche_par })),
   };

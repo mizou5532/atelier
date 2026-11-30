@@ -37,6 +37,8 @@ export type CarteVue = {
   logo: string | null;
   /** Photo de la page d'accueil du site (prise par Atelier), ou null. */
   apercu: string | null;
+  /** Résultat du dernier essai de photo : « cadenas » = site protégé, impossible à photographier. */
+  apercuEtat: "ok" | "cadenas" | "echec" | null;
   /** Adresse du site en ligne, ou null. */
   site: string | null;
   /** Une ligne qui dit ce que fait le projet (GitHub, sinon tes notes), ou null. */
@@ -61,7 +63,6 @@ export type DetailVue = CarteVue & {
   commits: { date: string; message: string }[];
   jalonsEtat: "aucun" | "propose" | "valide";
   logoSource: "projet" | "site" | "ia" | "retire" | null;
-  apercuEtat: "ok" | "cadenas" | "echec" | null;
   apercuQuand: string | null;
   jalons: { id: number; titre: string; fait: boolean; cochePar: "ia" | "main" | null }[];
 };

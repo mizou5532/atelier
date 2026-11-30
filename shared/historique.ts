@@ -50,6 +50,10 @@ export function decouperJour(jour: string, commits: CommitJour[]) {
 
 export const ACCENTS = ["indigo", "vert", "orange", "rose", "bleu", "ardoise"] as const;
 
+/** Façons de présenter les projets en cours sur l'accueil. */
+export const DISPOSITIONS = ["cartes", "vitrine", "etagere"] as const;
+export type Disposition = (typeof DISPOSITIONS)[number];
+
 export const schemaPreferences = z.object({
   sections: z.object({
     quotas: z.boolean(), calendrier: z.boolean(), aClasser: z.boolean(), endormis: z.boolean(), idees: z.boolean(), archives: z.boolean(),
@@ -61,6 +65,7 @@ export const schemaPreferences = z.object({
   moisCalendrier: z.union([z.literal(3), z.literal(6), z.literal(12), z.literal(24)]),
   salutation: z.boolean(),
   animations: z.boolean(),
+  disposition: z.enum(DISPOSITIONS),
 }).partial().strict();
 
 export type Preferences = {
@@ -72,12 +77,13 @@ export type Preferences = {
   moisCalendrier: 3 | 6 | 12 | 24;
   salutation: boolean;
   animations: boolean;
+  disposition: Disposition;
 };
 
 export const preferencesParDefaut: Preferences = {
   sections: { quotas: true, calendrier: true, aClasser: true, endormis: true, idees: true, archives: true },
   carte: { courbe: true, heures: true, voyant: true, etapes: true, liens: true, jalons: true },
-  accent: "indigo", densite: "aeree", colonnes: 3, moisCalendrier: 12, salutation: true, animations: true,
+  accent: "indigo", densite: "aeree", colonnes: 3, moisCalendrier: 12, salutation: true, animations: true, disposition: "cartes",
 };
 
 export function fusionnerPreferences(enregistre: unknown): Preferences {

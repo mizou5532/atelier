@@ -27,7 +27,17 @@ export async function servir() {
 
 export const LOGO_TEST = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1E1E1E"/><rect x="12" y="12" width="12" height="12" rx="3" fill="#15803D"/><rect x="26" y="12" width="12" height="12" rx="3" fill="#4ADE80"/><rect x="40" y="12" width="12" height="12" rx="3" fill="#F87171"/><rect x="12" y="26" width="12" height="12" rx="3" fill="#4ADE80"/><rect x="26" y="26" width="12" height="12" rx="3" fill="#FECACA"/><rect x="40" y="26" width="12" height="12" rx="3" fill="#B91C1C"/><rect x="12" y="40" width="12" height="12" rx="3" fill="#15803D"/><rect x="26" y="40" width="12" height="12" rx="3" fill="#BBF7D0"/><rect x="40" y="40" width="12" height="12" rx="3" fill="#F87171"/></svg>`;
 
-const carte = (o) => ({ icone: null, logo: null, historique: [], deltaSemaine: null, heuresSemaine: 0, voyant: null, jalonsResume: null, jalonsAValider: false, estimeParIA: false, derniereEtape: undefined, prochaineEtape: undefined, enTravail: false, ficheAVerifier: false, liensRapides: [], nbDepots: 1, proposition: {}, avancement: null, statut: "en_cours", ...o });
+/** Fausse photo de site (une page avec une barre, un titre et des tuiles). */
+export const APERCU_TEST = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#F6FAF9"/><rect width="1280" height="72" fill="#1F8A4C"/><text x="40" y="48" font-family="sans-serif" font-size="30" font-weight="700" fill="#fff">Mon appli</text>${[0, 1, 2, 3, 4].map((i) => `<rect x="${40 + i * 244}" y="120" width="220" height="180" rx="16" fill="hsl(${i * 60} 70% 70%)"/>`).join("")}<rect x="40" y="340" width="700" height="28" rx="8" fill="#CBD5E1"/><rect x="40" y="390" width="520" height="28" rx="8" fill="#E2E8F0"/></svg>`;
+
+/** Logos de trois formes : plein (carré rempli), icône (forme ronde à coins transparents), libre (dessin sur fond transparent). */
+export const LOGOS_FORMES = {
+  plein: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2563EB"/><circle cx="32" cy="32" r="14" fill="#fff"/></svg>`,
+  icone: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#7C3AED"/><path d="M22 20l22 12-22 12z" fill="#fff"/></svg>`,
+  libre: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 8l6 16h16l-13 10 5 18-14-11-14 11 5-18-13-10h16z" fill="#EA580C"/></svg>`,
+};
+
+const carte = (o) => ({ icone: null, logo: null, apercu: null, apercuEtat: null, site: null, description: null, historique: [], deltaSemaine: null, heuresSemaine: 0, voyant: null, jalonsResume: null, jalonsAValider: false, estimeParIA: false, derniereEtape: undefined, prochaineEtape: undefined, enTravail: false, ficheAVerifier: false, liensRapides: [], nbDepots: 1, proposition: {}, avancement: null, statut: "en_cours", ...o });
 
 export function accueilExemple() {
   return {
@@ -58,7 +68,9 @@ export async function ouvrir(navigateur, url, { largeur = 1440, hauteur = 900, a
     const chemin = new URL(req.url()).pathname;
     envois.push({ methode: req.method(), chemin, corps: req.postData() ? JSON.parse(req.postData()) : undefined });
     const cle = `${req.method()} ${chemin}`;
-    if (req.method() === "GET" && /^\/api\/projets\/\d+\/logo$/.test(chemin)) return route.fulfill({ status: 200, contentType: "image/svg+xml", body: LOGO_TEST });
+    const forme = new URL(req.url()).searchParams.get("forme");
+    if (req.method() === "GET" && /^\/api\/projets\/\d+\/logo$/.test(chemin)) return route.fulfill({ status: 200, contentType: "image/svg+xml", body: LOGOS_FORMES[forme] ?? LOGO_TEST });
+    if (req.method() === "GET" && /^\/api\/projets\/\d+\/apercu$/.test(chemin)) return route.fulfill({ status: 200, contentType: "image/svg+xml", body: APERCU_TEST });
     if (cle in reponses) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(typeof reponses[cle] === "function" ? reponses[cle]() : reponses[cle]) });
     if (cle === "GET /api/activite") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ depuis: "2025-11-23", jours: [{ jour: "2026-11-21", total: 3, minutes: 95, ia: { claude: 2, antigravity: 1 }, projets: [{ id: 3, nom: "Pistes", couleur: "vert", icone: "💼", n: 3, minutes: 95 }] }] }) });
     if (cle === "GET /api/preferences" && !(cle in reponses)) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(prefs ?? {}) });
