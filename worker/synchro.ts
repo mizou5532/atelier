@@ -3,6 +3,7 @@ import { lireFiche } from "../shared/fiche";
 import type { Fiche } from "../shared/types";
 import { activiteAnnuelle, arbre, commitsDepuis, derniereExecution, derniersCommits, listerCommits, ErreurGithub, lireEtatMd, lireFichier, lireTexte, listerDepots, type DepotGithub } from "./github";
 import { decouvrir, nomLisible } from "./decouverte";
+import { rafraichirApercus } from "./apercu";
 import { creerProjet } from "./routes/projets";
 import { cocherJalons, proposerJalons, resumerDepot } from "./agent";
 import { joursDepuisStats } from "../shared/activite";
@@ -29,6 +30,7 @@ export async function synchroniser(env: Env, maintenant: Date, f: typeof fetch =
     };
     await etape("découverte", async () => { await decouvrir(env, f); await completerLiens(db); });
     await etape("voyants", () => lireVoyants(db, env.GITHUB_CLE, f));
+    await etape("aperçus", () => rafraichirApercus(env, maintenant));
     await etape("activité", () => lireActivite(db, env.GITHUB_CLE, maintenant, f));
     await etape("historique complet", () => importerHistorique(db, env.GITHUB_CLE, f));
     if (env.GEMINI_CLE) {
@@ -64,12 +66,12 @@ async function appliquer(db: D1Database, cle: string, liste: DepotGithub[], quan
       else if (projet === null) nouveaux++;
       if (voulu !== undefined) ecritures.push(db.prepare("DELETE FROM rattachements_depart WHERE nom_depot = ?").bind(g.name));
       ecritures.push(db.prepare(
-        "INSERT INTO depots (github_id, nom_complet, url, site, prive, archive, branche, pousse_le, projet_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      ).bind(g.id, g.full_name, g.html_url, g.homepage || null, g.private ? 1 : 0, g.archived ? 1 : 0, g.default_branch, g.pushed_at, projet));
+        "INSERT INTO depots (github_id, nom_complet, url, site, prive, archive, branche, pousse_le, projet_id, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(g.id, g.full_name, g.html_url, g.homepage || null, g.private ? 1 : 0, g.archived ? 1 : 0, g.default_branch, g.pushed_at, projet, description(g)));
     } else {
       ecritures.push(db.prepare(
-        "UPDATE depots SET nom_complet = ?, url = ?, site = ?, prive = ?, archive = ?, branche = ?, pousse_le = ?, disparu = 0 WHERE github_id = ?",
-      ).bind(g.full_name, g.html_url, g.homepage || null, g.private ? 1 : 0, g.archived ? 1 : 0, g.default_branch, g.pushed_at, g.id));
+        "UPDATE depots SET nom_complet = ?, url = ?, site = ?, prive = ?, archive = ?, branche = ?, pousse_le = ?, disparu = 0, description = ? WHERE github_id = ?",
+      ).bind(g.full_name, g.html_url, g.homepage || null, g.private ? 1 : 0, g.archived ? 1 : 0, g.default_branch, g.pushed_at, description(g), g.id));
     }
 
     if (avant?.fiche_lue_pour === g.pushed_at && avant.fiche_etat !== "a_verifier") continue;
@@ -128,6 +130,12 @@ export async function completerLiens(db: D1Database): Promise<void> {
     if (d.fiche_json) for (const l of (JSON.parse(d.fiche_json) as Fiche).liens) ajouter(d.projet_id!, l.nom, l.url, "fiche");
   }
   if (ajouts.length) await db.batch(ajouts);
+}
+
+/** La description courte du dépôt sur GitHub (une ligne, au plus 200 caractères), ou null. */
+function description(g: DepotGithub): string | null {
+  const d = (g.description ?? "").replace(/\s+/g, " ").trim();
+  return d ? d.slice(0, 200) : null;
 }
 
 async function noterErreur(db: D1Database, type: "injoignable" | "cle_refusee" | "interne", quand: string): Promise<void> {

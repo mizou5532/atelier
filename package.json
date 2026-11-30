@@ -11,6 +11,7 @@
     "test:e2e": "vite build && node --test tests/e2e/*.spec.mjs"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1",
     "hono": "^4.13.20",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
