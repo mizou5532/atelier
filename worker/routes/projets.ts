@@ -40,7 +40,7 @@ routesProjets.patch("/preferences", async (c) => {
   if (!b) return invalide(c);
   const r = await c.env.DB.prepare("SELECT valeur FROM reglages WHERE cle = 'preferences'").first<{ valeur: string }>();
   const avant = JSON.parse(r?.valeur ?? "{}");
-  const apres = { ...avant, ...b, sections: { ...(avant.sections ?? {}), ...(b.sections ?? {}) }, carte: { ...(avant.carte ?? {}), ...(b.carte ?? {}) } };
+  const apres = { ...avant, ...b, sections: { ...(avant.sections ?? {}), ...(b.sections ?? {}) }, carte: { ...(avant.carte ?? {}), ...(b.carte ?? {}) }, vitrine: { ...(avant.vitrine ?? {}), ...(b.vitrine ?? {}) } };
   await c.env.DB.prepare("INSERT INTO reglages (cle, valeur) VALUES ('preferences', ?) ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur").bind(JSON.stringify(apres)).run();
   return c.json(fusionnerPreferences(apres));
 });

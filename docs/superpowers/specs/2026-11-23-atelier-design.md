@@ -245,6 +245,13 @@ La phrase fonctionne dans n'importe quel outil : Claude Code sur l'un ou l'autre
 - **Description** : celle du dépôt sur GitHub, sinon la première ligne des notes du propriétaire. Les liens rapides en double (« site » et « Site ») ne s'affichent qu'une fois.
 - Toujours en lecture seule : la photo ne clique sur rien et n'envoie rien.
 
+**Ajout du 30 novembre (soir) : personnalisation et une image pour chaque projet**
+- Réglages → Disposition et grille, et bouton **Affichage** sur l'accueil (changements en direct) : largeur de la page (normale, large, tout l'écran), taille des cartes (mini à géante), projets par rangée (auto ou 1 à 8; moins sur un petit écran), espace entre les cartes, format des images (16:10, 4:3, carré, 21:9, portrait 3:4), cadrage (remplir ou image entière), ordre (récents, nom, avancement, mon ordre), regroupement par état, projets épinglés, contenu des cartes de la Vitrine, taille des logos et des vignettes de l'Étagère.
+- **Image de chaque projet, par ordre de priorité** : ton image (envoyée, glissée ou collée dans la fiche du projet; réduite à 1600 px en JPEG) > photo du site > capture trouvée dans le dépôt (`apercu.png`, manifeste de l'app, fichiers de captures, images du README) > **illustration** dessinée par l'IA à partir du README (marquée « Illustration »).
+- **Cadenas** : un jeton de service Cloudflare Access (secrets `ATELIER_PHOTO_ID` / `ATELIER_PHOTO_SECRET` dans GitHub) laisse entrer le photographe; il n'est envoyé qu'au site photographié. Guide : `docs/guide-photos-cadenas.md`.
+- **Site introuvable** (404, 410) : la photo est effacée, l'affiche dit « Site introuvable (404) » et aucun bouton n'ouvre l'adresse morte.
+- Convention pour les IA des projets : déposer une capture `apercu.png` (ou `docs/apercu.png`) dans le dépôt quand l'appli n'a pas de site public; Atelier la prend toute seule.
+
 ### 9.8 Synchronisation avec GitHub
 
 - Une minuterie toutes les 15 minutes, et le bouton « Rafraîchir ».
