@@ -15,6 +15,8 @@ export default defineConfig(async () => {
             ACCES_COURRIEL: "proprio@exemple.ca",
             ACCES_SERVICE_ID: "service-test.access",
             GITHUB_CLE: "cle-test",
+            // Pas de vrai navigateur pendant les tests : les photos de sites sont simulées.
+            SANS_NAVIGATEUR: "1",
           },
         },
       }),

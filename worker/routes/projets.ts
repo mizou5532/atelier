@@ -136,7 +136,7 @@ routesProjets.post("/projets/:id/apercu", async (c) => {
   const d = await construireDetail(c.env.DB, id, new Date());
   if (!d) return c.json({ message: "Projet introuvable." }, 404);
   if (!d.site) return c.json({ message: "Ce projet n'a pas de site à photographier." }, 409);
-  if (!c.env.NAVIGATEUR) return c.json({ message: "Le navigateur de Cloudflare n'est pas branché sur Atelier." }, 503);
+  if (!c.env.NAVIGATEUR || c.env.SANS_NAVIGATEUR) return c.json({ message: "Le navigateur de Cloudflare n'est pas branché sur Atelier." }, 503);
   let photo: Photo;
   try { photo = await photographeNavigateur(c.env.NAVIGATEUR)(d.site); } catch (e) { console.error("Photo du site impossible", e); photo = { etat: "echec" }; }
   await noterPhoto(c.env.DB, id, d.site, photo, new Date());

@@ -12,6 +12,6 @@ liens:
 ---
 
 ## En cours
-- 2026-11-30 — Claude Code : refonte de la présentation. Page de 12 propositions de style (Vitrine, Étagère, Liste compacte, Tableau par étapes, Fil du jour, Écran d'accueil, La Une, Bento, Focus, Tableau de liège, Deux panneaux, Tuiles pleines) + 4 règles pour les logos, publiée : https://claude.ai/artifact/4dthH5zesFEZqZ2Jr6cFkZ
-- Fait : maquettes avec les vrais projets, versions ordinateur et téléphone. Aucun code de l'application changé.
-- Prochaine action : le propriétaire choisit ses styles préférés (lettres); ensuite, écrire le plan de la refonte (captures d'écran des sites, logos uniformes, nouvelle disposition).
+- 2026-11-30 — Claude Code : le propriétaire a choisi les styles A (Vitrine) et B (Étagère), à ajouter à côté de l'accueil actuel, au choix dans les Réglages.
+- Fait : partie serveur (photo du site de chaque projet avec le navigateur de Cloudflare, migration 0011, description GitHub, liens sans doublon), tests verts.
+- Prochaine action : interface — choix « Disposition » dans les Réglages, logos uniformes, Vitrine, Étagère, tests de navigateur.

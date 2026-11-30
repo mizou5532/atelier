@@ -9,6 +9,8 @@ export type Env = {
   GEMINI_CLE?: string;
   GEMINI_MODELE?: string;
   NAVIGATEUR?: Fetcher;
+  /** « 1 » dans les tests : aucune photo de site n'est prise avec le vrai navigateur. */
+  SANS_NAVIGATEUR?: string;
 };
 
 export type ProjetBrut = {

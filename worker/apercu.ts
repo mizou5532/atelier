@@ -49,7 +49,7 @@ export async function noterPhoto(db: D1Database, id: number, site: string, photo
 
 /** Étape de la synchronisation : au plus 2 photos par passage, les projets sans photo d'abord. */
 export async function rafraichirApercus(env: Env, maintenant: Date, photographe?: Photographe): Promise<void> {
-  const photographier = photographe ?? (env.NAVIGATEUR ? photographeNavigateur(env.NAVIGATEUR) : null);
+  const photographier = photographe ?? (env.NAVIGATEUR && !env.SANS_NAVIGATEUR ? photographeNavigateur(env.NAVIGATEUR) : null);
   if (!photographier) return;
   const db = env.DB;
   const [projets, depots, liens] = await Promise.all([
