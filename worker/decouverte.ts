@@ -125,6 +125,72 @@ export function iconeDuManifeste(manifeste: Record<string, unknown>, cheminManif
   return null;
 }
 
+// ---------- Captures d'écran trouvées dans le dépôt ----------
+
+export const TAILLE_MAX_CAPTURE = 1_400_000; // octets; la base accepte au plus 2 Mo par valeur
+const IMAGE_CAPTURE = /\.(png|jpe?g|webp)$/i;
+const PAS_UNE_CAPTURE = /(logo|icon|icone|favicon|badge|apple-touch|sprite|avatar|emoji|shields\.io|codecov|\/actions\/workflows\/)/i;
+const CAPTURES_IGNOREES = /(^|\/)(node_modules|dist|build|out|\.next|vendor|tests?|__tests__|e2e|fixtures|coverage)\//i;
+const NOM_APERCU = /(^|\/)(apercu|aperçu)\.(png|jpe?g|webp)$/i;
+const NOM_CAPTURE = /(^|\/)[^/]*(screenshot|screen-shot|capture|preview|apercu|aperçu|ecran|écran|demo)[^/]*\.(png|jpe?g|webp)$/i;
+const DOSSIER_CAPTURES = /(^|\/)(screenshots?|captures?|apercus?|aperçus?|previews?|ecrans?|écrans?)\//i;
+const TAILLE_MIN_CAPTURE = 12_000; // plus petit : sûrement une icône
+
+/** Images mentionnées dans un README (Markdown ou HTML), dans l'ordre, sans les badges ni les logos. */
+export function imagesDuReadme(readme: string): string[] {
+  const trouvees: string[] = [];
+  for (const m of readme.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+    const url = (m[1] ?? m[2] ?? "").trim();
+    if (url && !PAS_UNE_CAPTURE.test(url)) trouvees.push(url);
+  }
+  return trouvees;
+}
+
+/**
+ * Les captures possibles d'un dépôt, de la plus sûre à la moins sûre :
+ * 1. un fichier « apercu.png » (convention d'Atelier); 2. les captures du manifeste de l'app;
+ * 3. les fichiers nommés capture, screenshot… ou rangés dans un dossier de captures; 4. les images du README.
+ * Chaque élément est un chemin du dépôt, ou une adresse https d'une image hors du dépôt.
+ */
+export function capturesDuDepot(liste: FichierArbre[], nomComplet: string, readme: string, captureManifeste: string[] = []): string[] {
+  const existe = new Map(liste.map((f) => [f.chemin, f]));
+  const bonne = (f: FichierArbre | undefined): f is FichierArbre => Boolean(f && IMAGE_CAPTURE.test(f.chemin) && !CAPTURES_IGNOREES.test(f.chemin) && f.taille >= TAILLE_MIN_CAPTURE && f.taille <= TAILLE_MAX_CAPTURE);
+  const ordre = (a: string, b: string) => a.split("/").length - b.split("/").length || a.localeCompare(b);
+  const sortie: string[] = [];
+  const ajouter = (c: string | undefined) => { if (c && !sortie.includes(c)) sortie.push(c); };
+
+  liste.filter((f) => NOM_APERCU.test(f.chemin) && bonne(f)).map((f) => f.chemin).sort(ordre).forEach(ajouter);
+  captureManifeste.filter((c) => bonne(existe.get(c))).forEach(ajouter);
+  liste.filter((f) => (NOM_CAPTURE.test(f.chemin) || DOSSIER_CAPTURES.test(f.chemin)) && !PAS_UNE_CAPTURE.test(f.chemin) && bonne(f)).map((f) => f.chemin).sort(ordre).forEach(ajouter);
+
+  const [proprio, depot] = nomComplet.toLowerCase().split("/");
+  for (const brut of imagesDuReadme(readme)) {
+    let url = brut.replace(/^\.?\//, "");
+    // Une image du même dépôt donnée en adresse complète : on la lit par le chemin (marche aussi pour un dépôt privé).
+    const meme = url.match(/^https:\/\/(?:github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/[^/]+\/|raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/[^/]+\/)(.+?)(?:\?.*)?$/i);
+    if (meme && (meme[1] ?? meme[3]).toLowerCase() === proprio && (meme[2] ?? meme[4]).toLowerCase() === depot) url = decodeURIComponent(meme[5]);
+    if (/^https:\/\//i.test(url)) { ajouter(url); continue; }
+    if (/^[a-z]+:/i.test(url)) continue; // http:, data:… : on n'en veut pas
+    const chemin = decodeURIComponent(url.split(/[?#]/)[0]);
+    if (bonne(existe.get(chemin))) ajouter(chemin);
+  }
+  return sortie;
+}
+
+/** Captures annoncées par le manifeste de l'app (champ « screenshots »), en chemins du dépôt. */
+export function capturesDuManifeste(manifeste: Record<string, unknown>, cheminManifeste: string, liste: FichierArbre[]): string[] {
+  const captures = (Array.isArray(manifeste.screenshots) ? manifeste.screenshots : []) as { src?: unknown }[];
+  const dossier = cheminManifeste.includes("/") ? cheminManifeste.slice(0, cheminManifeste.lastIndexOf("/") + 1) : "";
+  const sortie: string[] = [];
+  for (const c of captures) {
+    if (typeof c.src !== "string") continue;
+    const src = c.src.split("?")[0].replace(/^\.?\//, "");
+    const trouve = liste.find((f) => f.chemin === dossier + src) ?? liste.filter((f) => f.chemin === src || f.chemin.endsWith(`/${src}`)).sort((a, b) => preferePublic(a.chemin, b.chemin))[0];
+    if (trouve) sortie.push(trouve.chemin);
+  }
+  return sortie;
+}
+
 const NOMS_ICONES = [
   /(^|\/)apple-touch-icon[^/]*\.png$/i,
   /(^|\/)(logo|icon|icone)\.svg$/i,
@@ -168,7 +234,7 @@ export async function siteRepond(url: string, f: typeof fetch = fetch): Promise<
 }
 
 /** Télécharge une image publique (au plus 300 Ko), ou null. */
-async function imageEnLigne(url: string, f: typeof fetch): Promise<string | null> {
+async function imageEnLigne(url: string, f: typeof fetch, max = TAILLE_MAX_IMAGE): Promise<string | null> {
   try {
     const r = await f(url, { signal: AbortSignal.timeout(10_000), headers: { "User-Agent": "atelier" } });
     if (!r.ok) return null;
@@ -176,7 +242,7 @@ async function imageEnLigne(url: string, f: typeof fetch): Promise<string | null
     const sur = type.startsWith("image/") ? type : typeImage(url);
     if (!sur || type.startsWith("text/")) return null;
     const octets = await r.arrayBuffer();
-    return octets.byteLength > 0 && octets.byteLength <= TAILLE_MAX_IMAGE ? versDataUrl(octets, sur) : null;
+    return octets.byteLength > 0 && octets.byteLength <= max ? versDataUrl(octets, sur) : null;
   } catch {
     return null;
   }
@@ -240,6 +306,26 @@ async function poserLogo(db: D1Database, p: ProjetBrut, nouveau: { data: string;
   p.logo = nouveau.data; p.logo_source = nouveau.source;
 }
 
+/** Garde la première capture lisible du dépôt (au plus 3 essais); efface l'ancienne si le dépôt n'en a plus. */
+async function poserCaptureDepot(db: D1Database, cle: string, p: ProjetBrut, d: DepotBrut, candidats: string[], f: typeof fetch): Promise<void> {
+  for (const c of candidats.slice(0, 3)) {
+    const type = typeImage(c);
+    if (!type || type === "image/svg+xml" || type === "image/x-icon") continue;
+    let image: string | null = null;
+    if (/^https:\/\//i.test(c)) image = await imageEnLigne(c, f, TAILLE_MAX_CAPTURE);
+    else {
+      const octets = await lireBinaire(cle, d.nom_complet, d.branche, c, f);
+      if (octets && octets.byteLength <= TAILLE_MAX_CAPTURE) image = versDataUrl(octets, type);
+    }
+    if (!image) continue;
+    if (image !== p.image_depot) {
+      await db.prepare("UPDATE projets SET image_depot = ?, image_depot_chemin = ?, image_depot_maj = ? WHERE id = ?").bind(image, c, new Date().toISOString(), p.id).run();
+    }
+    return;
+  }
+  if (p.image_depot) await db.prepare("UPDATE projets SET image_depot = NULL, image_depot_chemin = NULL, image_depot_maj = ? WHERE id = ?").bind(new Date().toISOString(), p.id).run();
+}
+
 async function decouvrirProjet(env: Env, p: ProjetBrut, d: DepotBrut, sousDomaine: string, f: typeof fetch): Promise<void> {
   const db = env.DB; const cle = env.GITHUB_CLE;
   const liste = await arbre(cle, d.nom_complet, d.branche, f);
@@ -250,17 +336,21 @@ async function decouvrirProjet(env: Env, p: ProjetBrut, d: DepotBrut, sousDomain
 
   // 1. Manifeste de l'app : vrai nom, description, icône
   let nomTrouve: string | undefined; let description = ""; let icone: string | null = null;
+  const capturesManifeste: string[] = [];
   for (const chemin of manifestes(liste).slice(0, 2)) {
     const m = lireJsonc(await lire(chemin));
     if (!m) continue;
     nomTrouve ??= typeof m.name === "string" && m.name.trim() ? m.name.trim().slice(0, 120) : undefined;
     description ||= typeof m.description === "string" ? m.description : "";
     icone ??= iconeDuManifeste(m, chemin, liste);
+    capturesManifeste.push(...capturesDuManifeste(m, chemin, liste));
   }
   icone ??= iconeParNom(liste);
   const paquet = lireJsonc(await lire("package.json"));
   description ||= typeof paquet?.description === "string" ? paquet.description : "";
-  const documents = (await Promise.all(["README.md", "PASSATION.md"].map(lire))).filter(Boolean).join("\n\n");
+  const cheminReadme = liste.find((x) => /^readme\.md$/i.test(x.chemin))?.chemin ?? "README.md";
+  const [readme, passation] = await Promise.all([lire(cheminReadme), lire("PASSATION.md")]);
+  const documents = [readme, passation].filter(Boolean).join("\n\n");
 
   // 2. Site en ligne : champ « site » de GitHub, sinon on cherche et on vérifie qu'il répond
   let site = d.site;
@@ -296,7 +386,10 @@ async function decouvrirProjet(env: Env, p: ProjetBrut, d: DepotBrut, sousDomain
     await poserLogo(db, p, nouveau);
   }
 
-  // 4. Vrai nom, tant que tu n'as pas renommé le projet toi-même
+  // 4. Capture d'écran trouvée dans le dépôt (apercu.png, manifeste, dossier de captures, README)
+  await poserCaptureDepot(db, cle, p, d, capturesDuDepot(liste, d.nom_complet, readme ?? "", capturesManifeste), f);
+
+  // 5. Vrai nom, tant que tu n'as pas renommé le projet toi-même
   const ecritures = [db.prepare("UPDATE projets SET decouverte_pour = ? WHERE id = ?").bind(d.pousse_le, p.id)];
   if (p.nom_auto && nomTrouve && nomTrouve !== p.nom) ecritures.push(db.prepare("UPDATE projets SET nom = ? WHERE id = ? AND nom_auto = 1").bind(nomTrouve, p.id));
   await db.batch(ecritures);

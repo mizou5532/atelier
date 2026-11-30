@@ -64,7 +64,7 @@ export async function resumerDepot(cle: string, modele: string, entree: EntreeRe
 
 export type EntreeJalons = { nom: string; document: string | null; commits: { date: string; message: string }[] };
 
-async function demander(cle: string, modele: string, systeme: string, texte: string, schema: object, f: typeof fetch): Promise<unknown | null> {
+async function demander(cle: string, modele: string, systeme: string, texte: string, schema: object, f: typeof fetch, delai = 30_000): Promise<unknown | null> {
   try {
     const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modele)}:generateContent`, {
       method: "POST",
@@ -74,7 +74,7 @@ async function demander(cle: string, modele: string, systeme: string, texte: str
         contents: [{ role: "user", parts: [{ text: texte }] }],
         generationConfig: { responseMimeType: "application/json", responseSchema: schema },
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(delai),
     });
     if (!r.ok) return null;
     const corps = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
@@ -129,9 +129,9 @@ Règles strictes :
 - Aucun texte, aucune lettre, aucune image externe, aucun script, aucun lien, aucune animation.`;
 
 /** Garde seulement un SVG simple et sans danger (pas de script, de lien externe, d'image ni d'événement). */
-export function svgSur(brut: string): string | null {
+export function svgSur(brut: string, taillMax = 15_000): string | null {
   const svg = brut.trim().replace(/^```(?:svg|xml)?\s*/i, "").replace(/\s*```$/, "").trim();
-  if (svg.length > 15_000 || !/^<svg[\s>]/i.test(svg) || !/<\/svg>$/i.test(svg)) return null;
+  if (svg.length > taillMax || !/^<svg[\s>]/i.test(svg) || !/<\/svg>$/i.test(svg)) return null;
   if (/<(script|foreignObject|image|iframe|object|embed|a|animate\w*|set)\b|\son[a-z]+\s*=|javascript:|data:|(?:xlink:)?href\s*=\s*(?!["']?#)|url\(\s*(?!["']?#)|@import/i.test(svg)) return null;
   return /xmlns=/.test(svg.slice(0, 200)) ? svg : svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
 }
@@ -144,6 +144,30 @@ export async function dessinerLogo(cle: string, modele: string, entree: { nom: s
     const v = z.object({ svg: z.string() }).safeParse(brut);
     const sur = v.success ? svgSur(v.data.svg) : null;
     if (sur) return sur;
+  }
+  return null;
+}
+
+const SYSTEME_ILLUSTRATION = `Tu es designer d'interfaces. Dessine, en SVG, l'écran principal d'une petite application personnelle, comme une capture d'écran stylisée.
+Règles strictes :
+- Commence par <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800"> et termine par </svg>. Remplis tout le cadre (un fond sur 1280 × 800).
+- Montre l'interface réelle que décrit le texte : barre du haut avec le nom de l'appli, puis le contenu principal (listes, cartes, tableaux, graphiques, boutons) avec des données d'exemple crédibles en français.
+- Style d'appli moderne et soigné : coins arrondis, 3 à 5 couleurs harmonieuses, beaucoup d'alignement, textes courts (font-family="sans-serif"), tailles de texte de 14 à 40.
+- Seulement des formes SVG simples (rect, circle, path, line, polyline, polygon, text, g, defs, linearGradient). Aucune image externe, aucun script, aucun lien, aucune animation, aucun filtre.
+- Reste sous 30 000 caractères.`;
+
+/** L'IA dessine une maquette de l'écran principal d'un projet sans image (SVG filtré). null si la réponse n'est pas sûre. */
+export async function dessinerIllustration(cle: string, modele: string, entree: { nom: string; description: string; readme: string }, f: typeof fetch = fetch): Promise<string | null> {
+  const texte = [
+    `Application : ${entree.nom}`,
+    entree.description ? `En une phrase : ${entree.description}` : "",
+    `Ce qu'elle fait (README) :\n${entree.readme.slice(0, 6000) || "(pas de README : inspire-toi du nom)"}`,
+  ].filter(Boolean).join("\n\n");
+  for (let essai = 0; essai < 2; essai++) {
+    const brut = await demander(cle, modele, SYSTEME_ILLUSTRATION, texte, { type: "OBJECT", properties: { svg: { type: "STRING" } }, required: ["svg"] }, f, 90_000);
+    const v = z.object({ svg: z.string() }).safeParse(brut);
+    const sur = v.success ? svgSur(v.data.svg, 60_000) : null;
+    if (sur && /viewBox\s*=\s*["']0 0 1280 800["']/.test(sur)) return sur;
   }
   return null;
 }

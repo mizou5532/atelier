@@ -55,3 +55,14 @@ jobs:
           else
             echo "Secret ATELIER_GEMINI_CLE absent : étape sautée"
           fi
+      - name: Transmettre le jeton du photographe (cadenas Cloudflare Access) au Worker
+        env:
+          ATELIER_PHOTO_ID: ${{ secrets.ATELIER_PHOTO_ID }}
+          ATELIER_PHOTO_SECRET: ${{ secrets.ATELIER_PHOTO_SECRET }}
+        run: |
+          if [ -n "$ATELIER_PHOTO_ID" ] && [ -n "$ATELIER_PHOTO_SECRET" ]; then
+            printf '%s' "$ATELIER_PHOTO_ID" | npx wrangler secret put PHOTO_ACCES_ID
+            printf '%s' "$ATELIER_PHOTO_SECRET" | npx wrangler secret put PHOTO_ACCES_SECRET
+          else
+            echo "Secrets ATELIER_PHOTO_ID / ATELIER_PHOTO_SECRET absents : étape sautée"
+          fi

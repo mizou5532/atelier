@@ -4,6 +4,7 @@ import type { Fiche } from "../shared/types";
 import { activiteAnnuelle, arbre, commitsDepuis, derniereExecution, derniersCommits, listerCommits, ErreurGithub, lireEtatMd, lireFichier, lireTexte, listerDepots, type DepotGithub } from "./github";
 import { decouvrir, nomLisible } from "./decouverte";
 import { rafraichirApercus } from "./apercu";
+import { rafraichirIllustrations } from "./illustration";
 import { creerProjet } from "./routes/projets";
 import { cocherJalons, proposerJalons, resumerDepot } from "./agent";
 import { joursDepuisStats } from "../shared/activite";
@@ -36,6 +37,7 @@ export async function synchroniser(env: Env, maintenant: Date, f: typeof fetch =
     if (env.GEMINI_CLE) {
       await etape("résumés", () => resumerSansFiche(db, env, f));
       await etape("jalons", () => suivreJalons(db, env, f));
+      await etape("illustrations", () => rafraichirIllustrations(env, maintenant, f));
     }
     await noterHistorique(db, maintenant);
     return r;
