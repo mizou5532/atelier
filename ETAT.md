@@ -12,4 +12,6 @@ liens:
 ---
 
 ## En cours
-(Vide quand aucune étape n'est en cours.)
+- 2026-11-30 — Claude Code : plus de personnalisation de l'accueil + images pour chaque projet (choix du propriétaire : ton image, passer le cadenas, captures du dépôt + illustration IA).
+- Fait : serveur des images (migration 0012, routes, photographe avec jeton, captures du dépôt, illustrations), 146 tests verts.
+- Prochaine action : interface — réglages d'affichage (largeur, taille, par rangée, écart, format photo, tri, épinglés, groupes), panneau « Affichage » sur l'accueil, envoi de ton image dans la fiche, étiquette « Illustration ».
