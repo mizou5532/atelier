@@ -75,6 +75,7 @@ export type QuotaVue = {
   etoile: "claude" | "gemini" | null;
   courriel: string | null;
   ouvrir: string | null;
+  resetsDisponibles: { nombre: number; prochaineFin: string | null } | null;
   fenetres: { fenetre: string; reste: number | null; etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu"; reinit?: { relatif: string; heure: string; jour: string }; source: "auto" | "main"; origine: "barre" | "ecran" | "serveur" | "main"; majRelatif: string }[];
 };
 
@@ -100,7 +101,7 @@ export type AnnonceVue = {
   lien: string | null;
   sources: string[];
   uneSeuleSource: boolean;
-  comptes: { compteId: number; nom: string; reclame: boolean; arrive: boolean; ouvrir: string | null }[];
+  comptes: { compteId: number; nom: string; courriel: string | null; reclame: boolean; arrive: boolean; ouvrir: string | null }[];
 };
 export type ResetsVue = {
   bandeau: AnnonceVue[];

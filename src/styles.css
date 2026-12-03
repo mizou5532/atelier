@@ -347,3 +347,6 @@ a { color: var(--accent); }
 .reset-comptes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
 .reset-compte { display: inline-flex; gap: 8px; align-items: center; }
 .reset-source a, .historique-resets a { color: inherit; }
+.bandeau-cadeau { margin: 4px 0 8px; padding: 6px 10px; border-radius: 10px; background: #FFFBEB; color: #92400E; font-weight: 600; }
+.etapes { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.etapes code, .jeton code { word-break: break-all; }

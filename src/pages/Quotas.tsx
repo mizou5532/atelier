@@ -4,6 +4,7 @@ import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { FENETRES_GOOGLE, lireSaisieQuota } from "../../shared/quotas";
 import { BandeauResets } from "../composants/BandeauResets";
+import { dateCourteMontreal } from "../../shared/temps";
 import { useResets } from "../resets";
 
 type Donnees = { quotas: QuotaVue[]; aAssocier: { courriel: string; type: "claude" | "google" }[]; courriels: { courriel: string; type: string; compteId: number }[] };
@@ -42,8 +43,11 @@ export function Quotas(_props: { id?: number }) {
           <div className="quota-entete">
             <h2 className="quota-nom">{q.nom}</h2>
             {q.courriel && <span className="discret">{q.courriel}</span>}
-            {q.ouvrir && <a className="bouton-doux" href={q.ouvrir} data-compte={q.compteId} data-type={q.type} target="_blank" rel="noopener">Ouvrir</a>}
+            {q.ouvrir && <a className="bouton-doux" href={q.ouvrir} data-compte={q.compteId} data-type={q.type} data-courriel={q.courriel ?? ""} target="_blank" rel="noopener">Ouvrir</a>}
           </div>
+          {q.resetsDisponibles && q.resetsDisponibles.nombre > 0 && (
+            <p className="bandeau-cadeau">🎁 {q.resetsDisponibles.nombre} reset{q.resetsDisponibles.nombre > 1 ? "s" : ""} gratuit{q.resetsDisponibles.nombre > 1 ? "s" : ""} à utiliser{q.resetsDisponibles.prochaineFin ? ` avant ${dateCourteMontreal(q.resetsDisponibles.prochaineFin)}` : ""}</p>
+          )}
           {q.fenetres.length === 0 && <p className="discret">Pas encore de chiffres.</p>}
           {q.fenetres.map((f) => (
             <div key={f.fenetre} className="quota-ligne">

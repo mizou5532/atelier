@@ -16,7 +16,7 @@ export function BandeauResets({ annonces, reclamer }: { annonces: AnnonceVue[]; 
               {a.produit === "claude" && <span className="discret">Dans claude.ai : Réglages, Usage.</span>}
               {a.comptes.map((c) => (
                 <span key={c.compteId} className="reset-compte">
-                  {c.ouvrir && <a className="bouton-doux" href={c.ouvrir} data-compte={c.compteId} target="_blank" rel="noopener">Ouvrir {c.nom}</a>}
+                  {c.ouvrir && <a className="bouton-doux" href={c.ouvrir} data-compte={c.compteId} data-type={a.produit === "claude" ? "claude" : "google"} data-courriel={c.courriel ?? ""} target="_blank" rel="noopener">Ouvrir {c.nom}</a>}
                   <label><input type="checkbox" checked={c.reclame} onChange={(e) => reclamer(a.id, c.compteId, e.target.checked)} /> Réclamé · {c.nom}</label>
                 </span>
               ))}

@@ -9,7 +9,7 @@ after(async () => { await navigateur.close(); site.fermer(); });
 const f = (fenetre, reste, etat, origine, majRelatif, reinit) => ({ fenetre, reste, etat, source: origine === "main" ? "main" : "auto", origine, majRelatif, ...(reinit ? { reinit } : {}) });
 const QUOTAS = {
   quotas: [
-    { compteId: 1, nom: "Claude 1", type: "claude", plusLibre: false, etoile: null, courriel: "un@exemple.ca", ouvrir: "https://claude.ai/code", fenetres: [
+    { compteId: 1, nom: "Claude 1", type: "claude", plusLibre: false, etoile: null, courriel: "un@exemple.ca", ouvrir: "https://claude.ai/code", resetsDisponibles: { nombre: 1, prochaineFin: "2026-12-10T22:00:00.000Z" }, fenetres: [
       f("session", 60, "normal", "barre", "il y a 12 min", { relatif: "dans 2 h", heure: "15 h 20", jour: "lun." }),
       f("semaine", 38, "normal", "barre", "il y a 12 min", { relatif: "dans 6 jours", heure: "9 h", jour: "lun." })] },
     { compteId: 2, nom: "Claude 2", type: "claude", plusLibre: true, etoile: "claude", courriel: null, ouvrir: "https://claude.ai/code", fenetres: [
@@ -34,6 +34,9 @@ test("page Quotas : quatre comptes, groupes, deux étoiles, Ouvrir, saisie et as
   assert.equal(await g1.getByRole("link", { name: "Ouvrir" }).getAttribute("href"), "https://antigravity.google.com/remote");
   assert.ok(await page.locator("section", { has: page.getByRole("heading", { name: "Claude 1" }) }).getByText("barre d'état · il y a 12 min").first().isVisible());
   assert.ok(await page.getByText("réinitialisée, pleine").first().isVisible());
+  const c1 = page.locator("section", { has: page.getByRole("heading", { name: "Claude 1" }) });
+  assert.ok(await c1.getByText("🎁 1 reset gratuit à utiliser avant jeu. 10 déc. à 17 h").isVisible());
+  assert.equal(await c1.getByRole("link", { name: "Ouvrir" }).getAttribute("data-courriel"), "un@exemple.ca");
   // Saisie à la main pour Google : une liste des 4 fenêtres d'Antigravity.
   const g2 = page.locator("section", { has: page.getByRole("heading", { name: "Google 2" }) });
   assert.equal(await g2.getByLabel("Fenêtre").locator("option").count(), 4);

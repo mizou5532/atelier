@@ -18,6 +18,9 @@ routesReglages.get("/reglages", async (c) => {
   });
 });
 
+/** Le jeton du service du serveur maison, à copier pendant son installation (propriétaire seulement, derrière le cadenas). */
+routesReglages.get("/reglages/serveur", (c) => c.json({ jetonId: c.env.SERVEUR_JETON_ID ?? null, jetonSecret: c.env.SERVEUR_JETON_SECRET ?? null }));
+
 routesReglages.patch("/reglages", async (c) => {
   const b = await corps(c, z.object({
     seuilEndormiJours: z.number().int().min(1).max(3650).optional(),

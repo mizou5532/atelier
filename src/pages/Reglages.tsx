@@ -3,6 +3,7 @@ import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { ChoixTheme } from "../composants/ChoixTheme";
 import { ReglageNotifications } from "../composants/Notifications";
+import { ReglageExtension, ReglageServeur } from "../composants/Installation";
 import { changerPreferences, usePreferences } from "../preferences";
 import { ACCENTS, DISPOSITIONS, type Disposition } from "../../shared/historique";
 
@@ -46,6 +47,8 @@ export function Reglages(_props: { id?: number }) {
       <h1>Réglages</h1>
 
       <ReglageNotifications />
+      <ReglageExtension />
+      <ReglageServeur />
 
       <section className="carte">
         <h2>Disposition</h2>

@@ -36,7 +36,8 @@ export function creerApp(deps: Dependances = { certificats: certificatsAccess })
       c.set("identite", "proprietaire");
       return suite();
     }
-    if (verdict.service && ACCES_SERVICE_ID && verdict.service === ACCES_SERVICE_ID
+    const servicesPermis = [ACCES_SERVICE_ID, c.env.SERVEUR_JETON_ID].filter((x): x is string => !!x);
+    if (verdict.service && servicesPermis.includes(verdict.service)
         && c.req.method === "POST" && ROUTES_SERVICE.has(c.req.path)) {
       c.set("identite", "service");
       return suite();

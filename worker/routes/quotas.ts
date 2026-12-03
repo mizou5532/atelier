@@ -4,6 +4,7 @@ import type { Contexte } from "../index";
 import type { QuotaVue } from "../../shared/types";
 import { detecterRemontee, fenetreValide, plusLibreParFamille, vueQuota, type VueQuota } from "../../shared/quotas";
 import { relatif } from "../../shared/temps";
+import { planifier } from "../push";
 import { corps, invalide } from "./outils";
 
 type Compte = { id: number; nom: string; type: "claude" | "google" | "autre"; ordre: number; ouvrir: string | null };
@@ -21,12 +22,14 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
     id: v.compte.id, type: v.compte.type,
     fenetres: Object.fromEntries(v.fenetres.map((f) => [f.ligne.fenetre, f.vue])),
   })));
+  const resets = (await db.prepare("SELECT compte_id, nombre, prochaine_fin FROM resets_compte").all<{ compte_id: number; nombre: number; prochaine_fin: string | null }>()).results;
   const courriels = (await db.prepare("SELECT courriel, compte_id FROM courriels_ia WHERE compte_id IS NOT NULL ORDER BY courriel").all<{ courriel: string; compte_id: number }>()).results;
   return vues.map((v) => {
     const etoile = etoiles.claude === v.compte.id ? "claude" as const : etoiles.gemini === v.compte.id ? "gemini" as const : null;
     return {
       compteId: v.compte.id, nom: v.compte.nom, type: v.compte.type, plusLibre: etoile !== null, etoile,
       courriel: courriels.find((x) => x.compte_id === v.compte.id)?.courriel ?? null, ouvrir: v.compte.ouvrir,
+      resetsDisponibles: (() => { const r = resets.find((x) => x.compte_id === v.compte.id); return r ? { nombre: r.nombre, prochaineFin: r.prochaine_fin } : null; })(),
       fenetres: v.fenetres.map(({ ligne, vue }: { ligne: Ligne; vue: VueQuota }) => ({
         fenetre: ligne.fenetre, reste: vue.reste, etat: vue.etat, reinit: vue.reinit, source: ligne.source,
         origine: ligne.origine ?? (ligne.source === "main" ? "main" : "barre"), majRelatif: relatif(ligne.maj_le, maintenant),
@@ -50,6 +53,20 @@ export async function ecrireFenetre(db: D1Database, compteId: number, fenetre: s
     ecritures.push(db.prepare("INSERT INTO remontees (compte_id, fenetre, avant_reste, apres_reste, le) VALUES (?, ?, ?, ?, ?)").bind(compteId, fenetre, resteAvant, resteApres, maj));
   }
   await db.batch(ecritures);
+}
+
+/** Resets gratuits encore disponibles sur un compte Claude; annonce ceux qui viennent d'apparaître. */
+async function noterResetsDisponibles(db: D1Database, compteId: number, resets: { expire_le: number | null }[], maintenant: Date): Promise<void> {
+  const fins = resets.map((r) => r.expire_le).filter((x): x is number => x !== null).sort((a, b) => a - b);
+  const prochaineFin = fins.length ? new Date(fins[0] * 1000).toISOString() : null;
+  const avant = await db.prepare("SELECT nombre FROM resets_compte WHERE compte_id = ?").bind(compteId).first<{ nombre: number }>();
+  await db.prepare(`INSERT INTO resets_compte (compte_id, nombre, prochaine_fin, maj_le) VALUES (?, ?, ?, ?)
+    ON CONFLICT(compte_id) DO UPDATE SET nombre = excluded.nombre, prochaine_fin = excluded.prochaine_fin, maj_le = excluded.maj_le`)
+    .bind(compteId, resets.length, prochaineFin, maintenant.toISOString()).run();
+  if ((avant?.nombre ?? 0) === 0 && resets.length > 0) {
+    const compte = await db.prepare("SELECT nom FROM comptes_ia WHERE id = ?").bind(compteId).first<{ nom: string }>();
+    await planifier(db, { titre: `Reset gratuit disponible sur ${compte?.nom ?? "un compte Claude"}`, corps: "À utiliser dans claude.ai : Réglages, Usage." }, maintenant);
+  }
 }
 
 /** Cherche le compte d'un courriel; un courriel nouveau est noté « à associer ». */
@@ -81,6 +98,7 @@ routesQuotas.post("/quotas/lecture", async (c) => {
   const b = await corps(c, z.object({
     type: z.enum(["claude", "google"]), courriel: z.string().email().max(200), origine: z.enum(["ecran", "serveur"]),
     fenetres: z.array(fenetreLue).min(1).max(8),
+    resetsDisponibles: z.array(z.object({ expire_le: z.number().int().positive().nullable() }).strict()).max(20).optional(),
   }).strict());
   if (!b || b.fenetres.some((f) => !fenetreValide(b.type, f.fenetre))) return invalide(c);
   const compteId = await compteDuCourriel(c.env.DB, b.courriel.toLowerCase(), b.type);
@@ -89,6 +107,7 @@ routesQuotas.post("/quotas/lecture", async (c) => {
   for (const f of b.fenetres) {
     await ecrireFenetre(c.env.DB, compteId, f.fenetre, 100 - f.reste, f.reinit_le === null ? null : new Date(f.reinit_le * 1000).toISOString(), b.origine, maintenant);
   }
+  if (b.type === "claude" && b.resetsDisponibles) await noterResetsDisponibles(c.env.DB, compteId, b.resetsDisponibles, maintenant);
   return c.body(null, 204);
 });
 

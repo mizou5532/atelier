@@ -123,3 +123,45 @@ describe("entrée des lectures à l'écran", () => {
     expect(parNom("Claude 1")).toMatchObject({ etoile: null, plusLibre: false, courriel: null });
   });
 });
+
+describe("resets gratuits par compte et jeton du serveur", () => {
+  beforeEach(async () => {
+    await db.batch(["quotas", "courriels_ia", "remontees", "resets_compte", "notifications"].map((t) => db.prepare(`DELETE FROM ${t}`)));
+    await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
+  });
+  const corpsClaude = (resets: unknown[]) => ({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 50, reinit_le: null }], resetsDisponibles: resets });
+
+  it("un reset gratuit disponible est gardé, montré et annoncé une seule fois", async () => {
+    const fin = Math.floor(Date.parse("2026-12-10T22:00:00Z") / 1000);
+    expect((await lire(corpsClaude([{ expire_le: fin }]))).status).toBe(204);
+    expect((await lire(corpsClaude([{ expire_le: fin }]))).status).toBe(204);
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    expect(q.find((x: any) => x.nom === "Claude 1").resetsDisponibles).toEqual({ nombre: 1, prochaineFin: "2026-12-10T22:00:00.000Z" });
+    expect(q.find((x: any) => x.nom === "Claude 2").resetsDisponibles).toBeNull();
+    const n = (await db.prepare("SELECT titre FROM notifications").all()).results;
+    expect(n).toEqual([{ titre: "Reset gratuit disponible sur Claude 1" }]);
+  });
+
+  it("quand le reset est utilisé, le compte passe à 0", async () => {
+    await lire(corpsClaude([{ expire_le: null }]));
+    await lire(corpsClaude([]));
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    expect(q.find((x: any) => x.nom === "Claude 1").resetsDisponibles).toEqual({ nombre: 0, prochaineFin: null });
+  });
+
+  it("le jeton du serveur (secret SERVEUR_JETON_ID) peut écrire des quotas, rien d'autre", async () => {
+    const env = { ...envTest, ACCES_SERVICE_ID: "", SERVEUR_JETON_ID: "serveur.access" };
+    const r = await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "serveur.access" }, env,
+      corps: { type: "claude", courriel: "c1@exemple.ca", origine: "serveur", fenetres: [{ fenetre: "session", reste: 80, reinit_le: null }] } });
+    expect(r.status).toBe(204);
+    expect((await api("/api/quotas", { charge: { common_name: "serveur.access" }, env })).status).toBe(403);
+    expect((await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "autre.access" }, env, corps: {} })).status).toBe(403);
+  });
+
+  it("réglages du serveur : le jeton pour l'installation, au propriétaire seulement", async () => {
+    expect(await (await api("/api/reglages/serveur")).json()).toEqual({ jetonId: null, jetonSecret: null });
+    const env = { ...envTest, SERVEUR_JETON_ID: "serveur.access", SERVEUR_JETON_SECRET: "s3cr3t" };
+    expect(await (await api("/api/reglages/serveur", { env })).json()).toEqual({ jetonId: "serveur.access", jetonSecret: "s3cr3t" });
+    expect((await api("/api/reglages/serveur", { env, charge: { common_name: "serveur.access" } })).status).toBe(403);
+  });
+});

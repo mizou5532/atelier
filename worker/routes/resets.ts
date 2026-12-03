@@ -36,6 +36,7 @@ routesResets.get("/resets", async (c) => {
   const lignes = (await db.prepare("SELECT * FROM annonces_reset ORDER BY COALESCE(reset_le, limite_le, annonce_le) DESC LIMIT 200").all<Ligne>()).results;
   const reclames = (await db.prepare("SELECT annonce_id, compte_id FROM reclames").all<{ annonce_id: string; compte_id: number }>()).results;
   const arrivees = (await db.prepare("SELECT annonce_id, compte_id FROM arrivees_reset").all<{ annonce_id: string; compte_id: number }>()).results;
+  const courriels = (await db.prepare("SELECT courriel, compte_id FROM courriels_ia WHERE compte_id IS NOT NULL ORDER BY courriel").all<{ courriel: string; compte_id: number }>()).results;
 
   const vue = (l: Ligne): AnnonceVue & { annonce: Annonce } => {
     const sources: string[] = JSON.parse(l.sources);
@@ -47,7 +48,7 @@ routesResets.get("/resets", async (c) => {
       comptes: comptes
         .filter((x) => x.type === (l.produit === "claude" ? "claude" : "google") && concerne(annonce.portee, x.forfait))
         .map((x) => ({
-          compteId: x.id, nom: x.nom, ouvrir: x.ouvrir,
+          compteId: x.id, nom: x.nom, ouvrir: x.ouvrir, courriel: courriels.find((k) => k.compte_id === x.id)?.courriel ?? null,
           reclame: reclames.some((r) => r.annonce_id === l.id && r.compte_id === x.id),
           arrive: arrivees.some((r) => r.annonce_id === l.id && r.compte_id === x.id),
         })),

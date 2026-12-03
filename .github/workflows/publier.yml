@@ -35,8 +35,11 @@ jobs:
         run: npx wrangler d1 time-travel info atelier
       - name: Migrations de la base
         run: npx wrangler d1 migrations apply atelier --remote
-      - name: Construire et publier
-        run: npm run build && npx wrangler deploy
+      - name: Construire et publier (avec l'extension Chrome à télécharger)
+        run: |
+          npm run build
+          (cd extension && zip -qr ../dist/client/atelier-extension.zip .)
+          npx wrangler deploy
       - name: Transmettre la clé GitHub (lecture seule) au Worker
         env:
           ATELIER_GITHUB_CLE: ${{ secrets.ATELIER_GITHUB_CLE }}
