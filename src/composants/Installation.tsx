@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 /** Réglages → installer l'extension Chrome (lecture des quotas à l'écran, changement de compte d'un clic). */
 export function ReglageExtension() {
   return (
@@ -20,20 +18,17 @@ export function ReglageExtension() {
 
 /** Réglages → installer le service du serveur maison (Claude Code qui lit /usage pour tes deux comptes Claude). */
 export function ReglageServeur() {
-  const [jeton, setJeton] = useState<{ jetonId: string | null; jetonSecret: string | null } | null>(null);
   return (
     <section className="carte">
       <h2>Service du serveur maison</h2>
       <p className="discret">Facultatif : ton serveur lit les quotas de tes deux comptes Claude toutes les 15 minutes avec Claude Code, même quand tu n'ouvres rien.</p>
       <ol className="etapes">
+        <li>Crée le jeton : dans le <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">tableau de bord Cloudflare Zero Trust</a>, Access → Service credentials → « Create Service Token », nom <code>atelier-serveur</code>, durée « Non-expiring ». Garde la page ouverte : le secret ne s'affiche qu'une fois.</li>
+        <li>Autorise-le : Access → Applications → « atelier » → Policies → « Add a policy », action <strong>Service Auth</strong>, Include → Service Token → <code>atelier-serveur</code>.</li>
         <li>Sur ton Mac, ouvre le Terminal et tape : <code>ssh volcan@serveur</code></li>
         <li>Puis : <code>git clone https://github.com/mizou5532/atelier.git ~/services/atelier-src &amp;&amp; ~/services/atelier-src/serveur/installer.sh</code></li>
-        <li>Quand le script le demande, colle l'identifiant et le secret du jeton ci-dessous, puis connecte tes deux comptes Claude comme il l'explique.</li>
+        <li>Colle l'identifiant (Client ID) et le secret (Client Secret) du jeton quand le script les demande, puis connecte tes deux comptes Claude comme il l'explique.</li>
       </ol>
-      {!jeton && <button type="button" className="bouton-doux" onClick={() => fetch("/api/reglages/serveur").then((r) => r.json()).then(setJeton, () => setJeton({ jetonId: null, jetonSecret: null }))}>Afficher le jeton</button>}
-      {jeton && (jeton.jetonId && jeton.jetonSecret
-        ? <p className="jeton">Identifiant : <code>{jeton.jetonId}</code><br />Secret : <code>{jeton.jetonSecret}</code></p>
-        : <p className="carte-note">Le jeton du serveur n'est pas encore créé.</p>)}
     </section>
   );
 }

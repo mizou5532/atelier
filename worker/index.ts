@@ -36,8 +36,9 @@ export function creerApp(deps: Dependances = { certificats: certificatsAccess })
       c.set("identite", "proprietaire");
       return suite();
     }
-    const servicesPermis = [ACCES_SERVICE_ID, c.env.SERVEUR_JETON_ID].filter((x): x is string => !!x);
-    if (verdict.service && servicesPermis.includes(verdict.service)
+    // Jeton de service : seulement pour écrire des chiffres de quota. Si un identifiant est configuré, lui seul;
+    // sinon, tout jeton que le cadenas Cloudflare Access a déjà laissé passer (il faut une politique « Service Auth » du propriétaire).
+    if (verdict.service && (!ACCES_SERVICE_ID || verdict.service === ACCES_SERVICE_ID)
         && c.req.method === "POST" && ROUTES_SERVICE.has(c.req.path)) {
       c.set("identite", "service");
       return suite();

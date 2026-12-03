@@ -15,7 +15,7 @@ git clone https://github.com/mizou5532/atelier.git ~/services/atelier-src && ~/s
 ```
 
 Le script te guide :
-1. Il demande le jeton du serveur (dans Atelier : Réglages → Service du serveur maison → « Afficher le jeton »).
+1. Il demande le jeton du serveur (Client ID et Client Secret), à créer d'abord dans Cloudflare Zero Trust comme expliqué dans Atelier : Réglages → Service du serveur maison.
 2. Il construit le service.
 3. Il ouvre Claude Code pour chaque compte : tape `/login`, choisis ton abonnement, ouvre le lien sur ton Mac avec le **bon** compte, colle le code, puis `/exit`.
 4. Il fait un essai, puis démarre le service.

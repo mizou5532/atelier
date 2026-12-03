@@ -59,14 +59,14 @@ test("réglages : activer les notifications (refusées dans le navigateur de tes
 });
 
 test("réglages : extension Chrome et service du serveur", async () => {
-  const { page, fermer } = await ouvrir(navigateur, `${site.url}/reglages`, { reponses: { "GET /api/reglages/serveur": { jetonId: "abc.access", jetonSecret: "s3cr3t" } } });
+  const { page, fermer } = await ouvrir(navigateur, `${site.url}/reglages`);
   await page.getByRole("heading", { name: "Extension Chrome" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Télécharger l'extension" }).getAttribute("href"), "/atelier-extension.zip");
   assert.ok(await page.getByText("chrome://extensions").first().isVisible());
   assert.ok(await page.getByRole("heading", { name: "Service du serveur maison" }).isVisible());
-  assert.equal(await page.getByText("s3cr3t").count(), 0);
-  await page.getByRole("button", { name: "Afficher le jeton" }).click();
-  await page.getByText("s3cr3t").waitFor();
-  assert.ok(await page.getByText("abc.access").isVisible());
+  const serveur = page.locator("section", { has: page.getByRole("heading", { name: "Service du serveur maison" }) });
+  assert.equal(await serveur.getByRole("link", { name: "tableau de bord Cloudflare Zero Trust" }).getAttribute("href"), "https://one.dash.cloudflare.com/");
+  assert.ok(await serveur.getByText("Service Auth").first().isVisible());
+  assert.equal(await page.getByRole("button", { name: "Afficher le jeton" }).count(), 0);
   await fermer();
 });

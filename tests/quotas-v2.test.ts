@@ -149,19 +149,18 @@ describe("resets gratuits par compte et jeton du serveur", () => {
     expect(q.find((x: any) => x.nom === "Claude 1").resetsDisponibles).toEqual({ nombre: 0, prochaineFin: null });
   });
 
-  it("le jeton du serveur (secret SERVEUR_JETON_ID) peut écrire des quotas, rien d'autre", async () => {
-    const env = { ...envTest, ACCES_SERVICE_ID: "", SERVEUR_JETON_ID: "serveur.access" };
+  it("sans identifiant configuré, un jeton laissé passer par le cadenas écrit des quotas, rien d'autre", async () => {
+    const env = { ...envTest, ACCES_SERVICE_ID: "" };
     const r = await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "serveur.access" }, env,
       corps: { type: "claude", courriel: "c1@exemple.ca", origine: "serveur", fenetres: [{ fenetre: "session", reste: 80, reinit_le: null }] } });
     expect(r.status).toBe(204);
     expect((await api("/api/quotas", { charge: { common_name: "serveur.access" }, env })).status).toBe(403);
-    expect((await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "autre.access" }, env, corps: {} })).status).toBe(403);
+    expect((await api("/api/reglages", { charge: { common_name: "serveur.access" }, env })).status).toBe(403);
   });
 
-  it("réglages du serveur : le jeton pour l'installation, au propriétaire seulement", async () => {
-    expect(await (await api("/api/reglages/serveur")).json()).toEqual({ jetonId: null, jetonSecret: null });
-    const env = { ...envTest, SERVEUR_JETON_ID: "serveur.access", SERVEUR_JETON_SECRET: "s3cr3t" };
-    expect(await (await api("/api/reglages/serveur", { env })).json()).toEqual({ jetonId: "serveur.access", jetonSecret: "s3cr3t" });
-    expect((await api("/api/reglages/serveur", { env, charge: { common_name: "serveur.access" } })).status).toBe(403);
+  it("avec un identifiant configuré, les autres jetons sont refusés", async () => {
+    const r = await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "autre.access" },
+      corps: { type: "claude", courriel: "c1@exemple.ca", origine: "serveur", fenetres: [{ fenetre: "session", reste: 80, reinit_le: null }] } });
+    expect(r.status).toBe(403);
   });
 });

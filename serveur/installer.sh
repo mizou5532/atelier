@@ -7,7 +7,7 @@ command -v docker >/dev/null || { echo "Docker est requis sur ce serveur."; exit
 docker compose version >/dev/null 2>&1 || { echo "« docker compose » est requis."; exit 1; }
 
 if [ ! -f .env ]; then
-  echo "1) Le jeton du serveur : dans Atelier, Réglages → Service du serveur maison → « Afficher le jeton »."
+  echo "1) Le jeton du serveur : crée-le comme expliqué dans Atelier, Réglages → Service du serveur maison."
   read -rp "   Colle l'identifiant (se termine par .access) : " JETON_ID
   read -rsp "   Colle le secret (il ne s'affiche pas) : " JETON_SECRET; echo
   umask 077
