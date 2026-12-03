@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // La logique de l'extension est un script classique (chargé tel quel par Chrome) : on l'évalue dans un bac à sable.
-const bac = { globalThis: {} };
+const bac = { globalThis: {}, URL }; // URL existe dans Chrome, pas dans un bac à sable vide
 bac.globalThis = bac;
 vm.runInNewContext(readFileSync(new URL("../../extension/logique.js", import.meta.url), "utf8"), bac);
 const brut = bac.AtelierLogique;
@@ -126,4 +126,71 @@ test("versions : la plus récente", () => {
   assert.equal(L.versionPlusRecente("1.0.1", "1.0.1"), false);
   assert.equal(L.versionPlusRecente("1.0.0", "1.2"), false);
   assert.equal(L.versionPlusRecente("pas une version", "1.0.0"), false);
+});
+
+// --- Fenêtre de l'extension : anneaux et fraîcheur ---
+
+test("% utilisés : réinitialisée 0, bloquée 100, inconnue null (jamais 0)", () => {
+  assert.equal(L.utilisePct({ reste: 78.4, etat: "normal" }), 22);
+  assert.equal(L.utilisePct({ reste: 100, etat: "plein" }), 0);
+  assert.equal(L.utilisePct({ reste: 0, etat: "bloque" }), 100);
+  assert.equal(L.utilisePct({ reste: null, etat: "inconnu" }), null);
+  assert.equal(L.utilisePct(null), null);
+});
+
+test("retour : court et long", () => {
+  const proche = { reste: 50, etat: "normal", reinit: { relatif: "dans 4 h", heure: "17 h", jour: "jeu." } };
+  const loin = { reste: 50, etat: "normal", reinit: { relatif: "dans 2 jours", heure: "21 h 30", jour: "ven." } };
+  assert.equal(L.retourCourt(proche), "4 h");
+  assert.equal(L.retourCourt(loin), "ven.");
+  assert.equal(L.retourCourt({ reste: 100, etat: "plein", reinit: proche.reinit }), null);
+  assert.equal(L.retourCourt({ reste: 50, etat: "normal" }), null);
+  assert.equal(L.retourLong(proche), "revient dans 4 h (à 17 h)");
+  assert.equal(L.retourLong(loin), "revient dans 2 jours (ven. à 21 h 30)");
+  assert.equal(L.retourLong({ reste: 100, etat: "plein" }), "déjà réinitialisée");
+});
+
+test("fenêtres des anneaux : session et semaine (Claude), Gemini 5 h et semaine (Google)", () => {
+  const c = L.fenetresPrincipales({ type: "claude", fenetres: [{ fenetre: "semaine · Sonnet" }, { fenetre: "semaine" }, { fenetre: "session" }] });
+  assert.equal(c.cinq.fenetre, "session");
+  assert.equal(c.semaine.fenetre, "semaine");
+  assert.deepEqual(c.autres.map((f) => f.fenetre), ["semaine · Sonnet"]);
+  const g = L.fenetresPrincipales({ type: "google", fenetres: [{ fenetre: "Gemini · semaine" }] });
+  assert.equal(g.cinq, null);
+  assert.equal(g.semaine.fenetre, "Gemini · semaine");
+  assert.deepEqual(L.fenetresPrincipales(null), { cinq: null, semaine: null, autres: [] });
+});
+
+test("fraîcheur : la lecture la plus récente du compte", () => {
+  const il = (min) => new Date(M - min * 60_000).toISOString();
+  assert.deepEqual(L.fraicheur([{ majLe: il(200) }, { majLe: il(12) }], M), { niveau: "frais", depuisMin: 12, le: M - 12 * 60_000 });
+  assert.equal(L.fraicheur([{ majLe: il(181) }], M).niveau, "vieux");
+  assert.equal(L.fraicheur([{ majLe: il(24 * 60 + 1) }], M).niveau, "perime");
+  assert.deepEqual(L.fraicheur([], M), { niveau: "jamais", depuisMin: null, le: null });
+  assert.equal(L.fraicheur([{ majLe: "n'importe quoi" }], M).niveau, "jamais");
+});
+
+test("depuis quand, en clair", () => {
+  assert.equal(L.depuisTexte(0), "à l'instant");
+  assert.equal(L.depuisTexte(12), "il y a 12 min");
+  assert.equal(L.depuisTexte(200), "il y a 3 h 20");
+  assert.equal(L.depuisTexte(62), "il y a 1 h");
+  assert.equal(L.depuisTexte(15 * 60 + 40), "il y a 15 h");
+  assert.equal(L.depuisTexte(3 * 24 * 60), "il y a 3 jours");
+  assert.equal(L.depuisTexte(null), "jamais");
+});
+
+test("moment de la lecture : aujourd'hui, hier, ou la date", () => {
+  // M = 3 déc. 2026, 12 h à Montréal.
+  const f = "America/Montreal";
+  assert.equal(L.momentTexte(Date.parse("2026-12-03T14:05:00Z"), M, f), "aujourd'hui à 9 h 05");
+  assert.equal(L.momentTexte(Date.parse("2026-12-03T03:00:00Z"), M, f), "hier à 22 h");
+  assert.match(L.momentTexte(Date.parse("2026-12-01T14:30:00Z"), M, f), /^mar\.? 1 déc\.? à 9 h 30$/);
+});
+
+test("adresse à ouvrir : https seulement", () => {
+  assert.equal(L.adresseSure("https://claude.ai/new"), "https://claude.ai/new");
+  assert.equal(L.adresseSure("javascript:alert(1)"), null);
+  assert.equal(L.adresseSure("chrome://settings"), null);
+  assert.equal(L.adresseSure(null), null);
 });

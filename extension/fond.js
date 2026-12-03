@@ -107,6 +107,33 @@ async function ouvrirClaude(courriel, adresse) {
   }
 }
 
+// --- Quotas pour la fenêtre de l'extension --------------------------------------------------------------
+// Lit les quotas d'Atelier avec ta session Atelier dans Chrome (le cadenas). Jamais avec le jeton de service :
+// Atelier ne le permet que pour écrire des chiffres. Ne parle ni à Google ni à Anthropic.
+
+async function lireQuotas() {
+  const o = await options();
+  let r;
+  try {
+    r = await fetch(`${o.atelier}/api/quotas`, { credentials: "include", redirect: "manual", cache: "no-store" });
+  } catch {
+    return { ok: false, raison: "reseau" };
+  }
+  if (r.type === "opaqueredirect" || r.status === 401 || r.status === 403 || !(r.headers.get("content-type") || "").includes("json")) {
+    return { ok: false, raison: "reconnecter" };
+  }
+  if (!r.ok) return { ok: false, raison: "erreur", statut: r.status };
+  let corps;
+  try { corps = await r.json(); } catch { return { ok: false, raison: "erreur" }; }
+  const quotas = (Array.isArray(corps && corps.quotas) ? corps.quotas : [])
+    .filter((q) => q && (q.type === "claude" || q.type === "google") && Array.isArray(q.fenetres)).slice(0, 20);
+  const quand = Date.now();
+  await ecrire("quotasAtelier", { quand, quotas });
+  // Atelier répond : la session est bonne, une vieille alerte « reconnecte-toi » n'a plus lieu d'être.
+  if ((await lire("etat", {})).atelier === "reconnecter") await noterEtat({ atelier: "ok", message: "" });
+  return { ok: true, quotas, quand };
+}
+
 // --- Messages des pages ---------------------------------------------------------------------------------
 
 const vientDe = (expediteur, debut) => typeof expediteur.url === "string" && expediteur.url.startsWith(debut);
@@ -149,19 +176,23 @@ async function traiter(m, expediteur) {
     await ecrire("comptesConnus", connus);
     return { ok: true };
   }
+  if (m.type === "lire-quotas" && vientDe(expediteur, chrome.runtime.getURL(""))) return lireQuotas();
   if (m.type === "ouvrir") {
     const o = await options();
-    // Les boutons « Ouvrir » d'Atelier et les tuiles de quotas du calendrier thermique.
-    if (!vientDe(expediteur, `${o.atelier}/`) && !vientDe(expediteur, "https://calendrier.hamzahlal86.workers.dev/")) return { ok: false };
+    // Les boutons « Ouvrir » d'Atelier, les tuiles de quotas du calendrier thermique et les anneaux de la fenêtre de l'extension.
+    if (!vientDe(expediteur, `${o.atelier}/`) && !vientDe(expediteur, "https://calendrier.hamzahlal86.workers.dev/")
+      && !vientDe(expediteur, chrome.runtime.getURL(""))) return { ok: false };
+    const adresse = L.adresseSure(m.adresse);
+    if (!adresse) return { ok: false };
     const connu = (await lire("comptesConnus", {}))[m.compteId];
     const courriel = m.courriel || (connu && connu.type === m.compteType ? connu.courriel : null);
     if (!courriel) {
-      await chrome.tabs.create({ url: m.adresse }); // compte pas encore vu dans Atelier : lien ordinaire
+      await chrome.tabs.create({ url: adresse }); // compte pas encore vu dans Atelier : lien ordinaire
     } else if (m.compteType === "google") {
       await ecrire("googleActif", courriel);
-      await chrome.tabs.create({ url: L.adresseCompteGoogle(courriel, m.adresse) });
+      await chrome.tabs.create({ url: L.adresseCompteGoogle(courriel, adresse) });
     } else {
-      await ouvrirClaude(courriel, m.adresse);
+      await ouvrirClaude(courriel, adresse);
     }
     return { ok: true };
   }

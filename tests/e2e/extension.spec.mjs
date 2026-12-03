@@ -11,6 +11,7 @@ const CHROME_COMPLET = "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome";
 let contexte, travailleur, atelier, dossier;
 const recus = [];
 let reponseAtelier = 204;
+let quotasAtelier = null; // GET /api/quotas : null = page HTML (session Atelier expirée)
 
 const PAGE_USAGE = `<!doctype html><title>Usage</title><body>Usage<script>
   setTimeout(async () => { await fetch("/api/account"); await fetch("/api/organizations/org-1/usage?cedar_ember=1"); document.title = "chargé"; }, 50);
@@ -46,6 +47,10 @@ before(async () => {
         recus.push(JSON.parse(corps));
         if (reponseAtelier === 302) return res.writeHead(302, { location: "https://equipe.cloudflareaccess.com/login" }).end();
         return res.writeHead(reponseAtelier).end();
+      }
+      if (req.method === "GET" && req.url === "/api/quotas" && quotasAtelier) {
+        assert.equal(req.headers["cf-access-client-id"], undefined); // jamais le jeton de service pour lire
+        return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ quotas: quotasAtelier, aAssocier: [], courriels: [] }));
       }
       res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><body>
         <a id="g1" href="https://antigravity.google.com/remote" data-compte="3" data-type="google" data-courriel="g1@gmail.com">Ouvrir Google 1</a>
@@ -232,4 +237,76 @@ test("session Atelier expirée : l'extension demande de se reconnecter, sans pla
   assert.match(etat.message, /reconnecter/);
   reponseAtelier = 204;
   await page.close();
+});
+
+// --- Fenêtre de l'extension : les anneaux de tous les comptes, et la fraîcheur de chaque lecture ---
+
+const ilYa = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const fen = (fenetre, reste, min, reinit, origine = "ecran") => ({ fenetre, reste, etat: "normal", source: "auto", origine, majRelatif: "", majLe: ilYa(min), ...(reinit ? { reinit } : {}) });
+const QUOTAS = [
+  { compteId: 1, nom: "Claude 1", type: "claude", courriel: "a@exemple.ca", ouvrir: "https://claude.ai/code", plusLibre: false, etoile: null, resetsDisponibles: null, resetRecu: null,
+    fenetres: [fen("session", 84, 12, { relatif: "dans 3 h", heure: "17 h", jour: "jeu." }), fen("semaine", 7, 15, { relatif: "dans 2 jours", heure: "21 h", jour: "ven." }), fen("semaine · Sonnet", 90, 15)] },
+  { compteId: 2, nom: "Claude 2", type: "claude", courriel: "b@exemple.ca", ouvrir: "https://claude.ai/code", plusLibre: false, etoile: null,
+    resetsDisponibles: { nombre: 1, prochaineFin: "2099-12-10T22:00:00Z" }, resetRecu: null, fenetres: [fen("session", 99, 30 * 60), fen("semaine", 70, 30 * 60)] },
+  { compteId: 3, nom: "Google 1", type: "google", courriel: "g1@gmail.com", ouvrir: "https://antigravity.google.com/remote", plusLibre: false, etoile: null, resetsDisponibles: null, resetRecu: null,
+    fenetres: [fen("Gemini · semaine", 79, 300, { relatif: "dans 5 jours", heure: "9 h", jour: "mar." })] },
+  { compteId: 4, nom: "Google 2", type: "google", courriel: null, ouvrir: null, plusLibre: false, etoile: null, resetsDisponibles: null, resetRecu: null, fenetres: [] },
+];
+
+test("fenêtre : les anneaux des 4 comptes, et ⓘ dit quand chaque compte a été lu", async () => {
+  quotasAtelier = QUOTAS;
+  const id = new URL(travailleur.url()).host;
+  const fenetre = await contexte.newPage();
+  await fenetre.goto(`chrome-extension://${id}/fenetre.html`);
+  await fenetre.waitForSelector(".compte svg.dessin-anneaux");
+  assert.equal(await fenetre.locator(".compte").count(), 4);
+  const c1 = fenetre.locator('.compte[data-compte="1"]');
+  const texte1 = await c1.innerText();
+  for (const morceau of ["Claude 1", "16 %", "↻ 3 h", "93 %", "↻ ven.", "lu il y a 12 min"]) assert.ok(texte1.includes(morceau), `${morceau} dans ${texte1}`);
+  assert.equal(await fenetre.locator('.compte[data-compte="2"] .lu.perime').count(), 1);
+  assert.equal(await fenetre.locator('.compte[data-compte="3"] .lu.vieux').count(), 1);
+  assert.match(await fenetre.locator('.compte[data-compte="4"]').innerText(), /jamais lu/);
+  assert.match(await fenetre.locator('.compte[data-compte="4"]').innerText(), /—/); // inconnu : jamais 0
+  // Le cadeau (reset gratuit) dans les anneaux de Claude 2.
+  assert.equal(await fenetre.locator('.compte[data-compte="2"] .cadeau').count(), 1);
+
+  // ⓘ de Claude 1 : détails, dernière lecture, toutes les limites.
+  const info = c1.locator("button.info");
+  await info.click();
+  assert.equal(await info.getAttribute("aria-expanded"), "true");
+  const detail = await fenetre.locator("#detail-1").innerText();
+  for (const morceau of ["À jour", "a@exemple.ca", "il y a 12 min", "aujourd'hui à", "lu à l'écran", "revient dans 3 h (à 17 h)", "revient dans 2 jours (ven. à 21 h)", "Semaine · Sonnet", "10 % utilisés"]) {
+    assert.ok(detail.includes(morceau), `${morceau} dans ${detail}`);
+  }
+  await fenetre.keyboard.press("Escape");
+  assert.equal(await fenetre.locator("#detail-1").count(), 0);
+  await fenetre.locator('.compte[data-compte="2"] button.info').click();
+  const detail2 = await fenetre.locator("#detail-2").innerText();
+  assert.match(detail2, /Plus à jour/);
+  assert.match(detail2, /Reset gratuit disponible : 1/);
+  assert.match(detail2, /Pour relire/);
+
+  // Les chiffres sont gardés pour la prochaine ouverture.
+  const garde = await travailleur.evaluate(() => chrome.storage.local.get("quotasAtelier"));
+  assert.equal(garde.quotasAtelier.quotas.length, 4);
+
+  // Un clic sur les anneaux de Google 1 ouvre ce compte (sélecteur de comptes de Google).
+  const [nouvelle] = await Promise.all([contexte.waitForEvent("page"), fenetre.locator('.compte[data-compte="3"] button.anneaux').click()]);
+  await nouvelle.waitForLoadState();
+  const adresse = decodeURIComponent(nouvelle.url());
+  assert.ok(adresse.includes("Email=g1@gmail.com") && adresse.includes("continue=https://antigravity.google.com/remote"), adresse);
+  await nouvelle.close();
+  if (!fenetre.isClosed()) await fenetre.close();
+});
+
+test("fenêtre : session Atelier expirée, les derniers chiffres restent avec un avis pour se reconnecter", async () => {
+  quotasAtelier = null;
+  const id = new URL(travailleur.url()).host;
+  const fenetre = await contexte.newPage();
+  await fenetre.goto(`chrome-extension://${id}/fenetre.html`);
+  await fenetre.waitForSelector("#alerteAtelier:not([hidden])");
+  assert.match(await fenetre.locator("#alerteAtelier").innerText(), /reconnecter/);
+  assert.equal(await fenetre.locator(".compte").count(), 4); // les chiffres gardés
+  assert.match(await fenetre.locator("#sousTitre").innerText(), /Chiffres gardés/);
+  await fenetre.close();
 });

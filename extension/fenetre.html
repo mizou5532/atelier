@@ -2,48 +2,167 @@
 <html lang="fr-CA">
 <head>
 <meta charset="utf-8">
-<title>Atelier – quotas</title>
+<title>Mes quotas IA</title>
 <style>
-  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 14px; width: 320px; color: #111827; background: #fff; }
-  h1 { font-size: 16px; margin: 0 0 8px; }
-  h2 { font-size: 13px; margin: 14px 0 4px; color: #4B5563; text-transform: uppercase; letter-spacing: .03em; }
-  .etat { padding: 8px 10px; border-radius: 10px; background: #ECFDF5; color: #065F46; }
-  .etat.alerte { background: #FEF2F2; color: #991B1B; }
-  ul { margin: 0; padding-left: 18px; }
-  .discret { color: #6B7280; font-size: 12px; }
-  button, a.bouton { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #D1D5DB; background: #F9FAFB; cursor: pointer; color: inherit; text-decoration: none; display: inline-block; margin-top: 6px; }
-  input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #D1D5DB; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #111827; color: #F9FAFB; }
-    .etat { background: #064E3B; color: #D1FAE5; } .etat.alerte { background: #7F1D1D; color: #FEE2E2; }
-    button, a.bouton, input { background: #1F2937; border-color: #374151; color: #F9FAFB; }
-    .discret, h2 { color: #9CA3AF; }
+  /* Mêmes couleurs que le calendrier thermique (crème, terre cuite) et ses anneaux. Polices de l'ordinateur seulement. */
+  :root {
+    color-scheme: light;
+    --bg: #F3ECE2; --card: #FFF9F1; --ink: #3B2A20; --mut: #7A6452; --line: #EADFD2; --soft: #F4EBDF;
+    --accent: #9A4626; --alerte: #A7442A; --alerte-bg: #FBE9E2;
+    --frais: #5E7F3E; --vieux: #B7791F; --perime: #A7442A; --jamais: #A8978A;
+    --q-claude: #C8643C; --q-claude2: #E3A27F; --q-gemini: #3E6FD0; --q-gemini2: #8DADEB; --q-piste: .14;
+    --ombre: 0 1px 2px rgba(59, 42, 32, .12);
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #1C1613; --card: #261F1A; --ink: #F3E9DD; --mut: #B8A898; --line: #3A3029; --soft: #2F2721;
+      --accent: #E39A72; --alerte: #F0997A; --alerte-bg: #3A2620;
+      --frais: #9DBB6E; --vieux: #E0AE5C; --perime: #F0997A; --jamais: #7C6E63;
+      --q-claude: #E8916A; --q-claude2: #B9603C; --q-gemini: #7FA8F0; --q-gemini2: #4A72C6; --q-piste: .16;
+      --ombre: 0 1px 2px rgba(0, 0, 0, .5);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 380px; padding: 12px 14px 10px; background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button { font: inherit; color: inherit; }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  .discret { color: var(--mut); font-size: 12px; }
+  :focus-visible { outline: 2px solid var(--mut); outline-offset: 2px; }
+
+  .tete { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+  .tete > div { flex: 1; min-width: 0; }
+  h1 { margin: 0; font: 500 20px/1.2 Georgia, "Times New Roman", serif; letter-spacing: -.01em; }
+  .sous { margin: 2px 0 0; color: var(--mut); font-size: 12px; }
+  .rond { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--mut); cursor: pointer; box-shadow: var(--ombre); }
+  .rond:hover { color: var(--ink); }
+  .rond[aria-busy="true"] svg { animation: tourne 1s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+
+  .boite { margin: 0 0 10px; padding: 9px 11px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+  .boite.alerte { background: var(--alerte-bg); border-color: transparent; color: var(--ink); }
+  .boite.alerte b { color: var(--alerte); }
+  .boite p { margin: 0; }
+  .boite .bouton { margin-top: 7px; }
+  input { font: inherit; width: 100%; margin-top: 6px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .demande h2 { margin: 0 0 3px; font-size: 13px; }
+
+  .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .compte { position: relative; display: flex; flex-direction: column; align-items: center; padding: 7px 8px 8px; border-radius: 16px; background: var(--card); box-shadow: var(--ombre); min-width: 0; }
+  .compte.ouvert { box-shadow: 0 0 0 1.5px var(--mut), var(--ombre); }
+  .compte-tete { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; margin-bottom: 4px; }
+  .nom { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .info { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mut); cursor: pointer; flex: none; }
+  .info:hover, .info[aria-expanded="true"] { color: var(--ink); background: var(--soft); }
+  .info .point { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border: 1.5px solid var(--card); box-sizing: content-box; }
+  .anneaux { display: block; padding: 2px; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .dessin-anneaux { display: block; overflow: visible; transition: transform .25s cubic-bezier(.22, 1, .36, 1); }
+  .anneaux:hover .dessin-anneaux { transform: scale(1.05); }
+  .dessin-anneaux .piste { stroke-opacity: var(--q-piste); }
+  .lignes { display: grid; justify-items: start; gap: 0; margin-top: 6px; color: var(--mut); font-variant-numeric: tabular-nums; }
+  .ligne { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .pas { align-self: center; flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+  .pas.creux { box-sizing: border-box; border: 1.5px solid var(--mut); }
+  .ligne b { font-weight: 500; color: var(--ink); }
+  .ligne b.fort { font-weight: 700; }
+  .lu { display: flex; align-items: center; gap: 5px; margin: 5px 0 0; font-size: 11.5px; color: var(--mut); white-space: nowrap; }
+  .point { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--jamais); }
+  .point.frais { background: var(--frais); } .point.vieux { background: var(--vieux); } .point.perime { background: var(--perime); }
+  .lu.vieux { color: var(--vieux); } .lu.perime { color: var(--perime); font-weight: 600; }
+
+  .detail { grid-column: 1 / -1; padding: 11px 12px 12px; border-radius: 16px; background: var(--card); box-shadow: 0 0 0 1.5px var(--mut), var(--ombre); }
+  .detail-tete { display: flex; align-items: baseline; gap: 8px; }
+  .detail-tete b { font: 500 16px/1.25 Georgia, "Times New Roman", serif; }
+  .detail-tete .courriel { flex: 1; min-width: 0; color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fermer { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--mut); cursor: pointer; font-size: 17px; line-height: 1; }
+  .fermer:hover { background: var(--soft); color: var(--ink); }
+  .statut { display: flex; gap: 7px; align-items: flex-start; margin: 8px 0 0; padding: 7px 9px; border-radius: 10px; background: var(--soft); }
+  .statut .point { margin-top: 5px; }
+  .statut.perime { background: var(--alerte-bg); }
+  .fenetres { margin: 8px 0 0; padding: 0; }
+  .fenetres > div { display: grid; grid-template-columns: 118px 1fr; gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .fenetres > div:first-child { border-top: 0; }
+  .fenetres dt { display: flex; align-items: center; gap: 6px; color: var(--mut); }
+  .fenetres dd { margin: 0; display: grid; }
+  .fenetres dd b { font-weight: 600; }
+  .fenetres dd span { color: var(--mut); font-size: 12px; }
+  .note { margin: 6px 0 0; font-size: 12px; color: var(--mut); }
+  .note.cadeau-texte { color: var(--ink); }
+
+  .legende { margin: 8px 2px 0; font-size: 11.5px; color: var(--mut); display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .legende span { display: inline-flex; align-items: center; gap: 4px; }
+  .vide { grid-column: 1 / -1; margin: 0; padding: 14px; border-radius: 16px; background: var(--card); color: var(--mut); text-align: center; }
+
+  .bas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 7px; }
+  .bas details { flex: 1; min-width: 0; }
+  .bas details[open] { flex-basis: 100%; order: 2; padding-bottom: 4px; }
+  summary { cursor: pointer; color: var(--mut); font-size: 12px; padding: 3px 0; }
+  details h2 { margin: 10px 0 3px; font-size: 11px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
+  details p { margin: 6px 0 0; }
+  ul { margin: 0; padding-left: 18px; font-size: 12px; }
+  .bouton { display: inline-block; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; font-size: 12.5px; }
+  .bouton:hover { border-color: var(--mut); }
+  .bouton.principal { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .detail .bouton.principal { margin-top: 9px; }
+  .pied { display: flex; gap: 6px; }
 </style>
 </head>
 <body>
-  <h1>Atelier – quotas</h1>
-  <p id="etat" class="etat">…</p>
-  <p id="version" class="discret"></p>
-  <button id="mettreAJour" type="button" hidden>Mettre à jour maintenant</button>
-  <div id="claude" hidden>
+  <header class="tete">
+    <div>
+      <h1>Mes quotas IA</h1>
+      <p id="sousTitre" class="sous">…</p>
+    </div>
+    <button id="rafraichir" class="rond" type="button" aria-label="Relire les quotas dans Atelier" title="Relire les quotas">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></svg>
+    </button>
+  </header>
+
+  <div id="alerteAtelier" class="boite alerte" hidden>
+    <p id="alerteTexte"></p>
+    <a id="alerteLien" class="bouton" href="#" target="_blank">Ouvrir Atelier</a>
+  </div>
+  <p id="etat" class="boite alerte" hidden></p>
+
+  <div id="claude" class="boite demande" hidden>
     <h2>Compte Claude ouvert sur claude.ai</h2>
     <p class="discret">J'ai lu tes chiffres, mais pas le courriel du compte. Écris-le une fois :</p>
     <input id="courrielClaude" type="email" placeholder="ton.compte@exemple.com" aria-label="Courriel du compte Claude">
-    <button id="choisirClaude" type="button">C'est ce compte</button>
+    <button id="choisirClaude" class="bouton" type="button">C'est ce compte</button>
   </div>
-  <div id="google" hidden>
+  <div id="google" class="boite demande" hidden>
     <h2>Compte Google ouvert dans Antigravity</h2>
     <p class="discret">Je n'arrive pas à lire le courriel du compte sur la page. Écris-le une fois :</p>
     <input id="courrielGoogle" type="email" placeholder="ton.compte@gmail.com" aria-label="Courriel du compte Google">
-    <button id="choisirGoogle" type="button">C'est ce compte</button>
+    <button id="choisirGoogle" class="bouton" type="button">C'est ce compte</button>
   </div>
-  <h2>Dernières lectures</h2>
-  <ul id="lectures"><li class="discret">Ouvre ta page Usage sur claude.ai, ou « View Usage » dans Antigravity.</li></ul>
-  <h2>Sessions Claude gardées sur ce Mac</h2>
-  <ul id="sessions"><li class="discret">Aucune pour l'instant.</li></ul>
-  <a id="ouvrirAtelier" class="bouton" href="#" target="_blank">Ouvrir Atelier</a>
-  <a class="bouton" href="options.html" target="_blank">Options</a>
+
+  <section id="comptes" class="grille" aria-label="Quotas de mes comptes" aria-live="polite"></section>
+  <p class="legende" aria-hidden="true">
+    <span>Dehors : 5 h</span><span>Dedans : semaine</span><span>% utilisés</span><span>↻ revient dans</span><span>Clic sur un anneau : ouvrir le compte</span>
+    <span><i class="point frais"></i>lu il y a moins de 3 h</span><span><i class="point vieux"></i>moins de 24 h</span><span><i class="point perime"></i>plus</span>
+  </p>
+
+  <div class="bas">
+  <details id="extension">
+    <summary>L'extension ici</summary>
+    <p id="envoi"></p>
+    <p id="version" class="discret"></p>
+    <button id="mettreAJour" class="bouton" type="button" hidden>Mettre à jour maintenant</button>
+    <h2>Dernières lectures envoyées d'ici</h2>
+    <ul id="lectures"><li class="discret">Ouvre ta page Usage sur claude.ai, ou « View Usage » dans Antigravity.</li></ul>
+    <h2>Sessions Claude gardées sur ce Mac</h2>
+    <ul id="sessions"><li class="discret">Aucune pour l'instant.</li></ul>
+  </details>
+  <nav class="pied" aria-label="Liens">
+    <a id="ouvrirAtelier" class="bouton" href="#" target="_blank">Ouvrir Atelier</a>
+    <a class="bouton" href="options.html" target="_blank">Options</a>
+  </nav>
+  </div>
+  <script src="logique.js"></script>
+  <script src="anneaux.js"></script>
   <script src="fenetre.js"></script>
 </body>
 </html>
