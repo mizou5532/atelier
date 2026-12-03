@@ -191,3 +191,42 @@ describe("Google : seulement Gemini, et le reset gratuit reçu", () => {
     expect(q.find((x: any) => x.nom === "Google 2").resetRecu).toBeNull();
   });
 });
+
+import { creerApp } from "../worker/index";
+
+describe("résumé des quotas pour le calendrier (liaison interne entre Workers)", () => {
+  const app = creerApp({ certificats: async () => [] });
+  const appeler = (chemin: string, cle: string | null, env: object = { ...envTest, CLE_CALENDRIER: "cle-cal" }) =>
+    app.request(`https://atelier${chemin}`, { headers: cle ? { "x-cle-atelier": cle } : {} }, env);
+
+  beforeEach(async () => {
+    await db.batch(["quotas", "courriels_ia"].map((t) => db.prepare(`DELETE FROM ${t}`)));
+    await db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)").run();
+    await lire({ type: "google", courriel: "g1@exemple.ca", origine: "ecran", fenetres: [
+      { fenetre: "Gemini · 5 h", reste: 100, reinit_le: null }, { fenetre: "Gemini · semaine", reste: 79, reinit_le: Math.floor(Date.now() / 1000) + 86400 }] });
+  });
+
+  it("avec la bonne clé : un résumé compact par compte", async () => {
+    const r = await appeler("/api/quotas/resume", "cle-cal");
+    expect(r.status).toBe(200);
+    const v = (await r.json()) as any;
+    expect(v.comptes.map((c: any) => c.nom)).toEqual(["Claude 1", "Claude 2", "Google 1", "Google 2"]);
+    const g1 = v.comptes[2];
+    expect(g1).toMatchObject({ type: "google", courriel: "g1@exemple.ca", ouvrir: "https://antigravity.google.com/remote", etoile: "gemini" });
+    expect(g1.session).toMatchObject({ reste: 100, etat: "normal" });
+    expect(g1.semaine.reste).toBe(79);
+    expect(g1.semaine.reinit.relatif).toMatch(/^dans/);
+    expect(v.comptes[0]).toMatchObject({ session: null, semaine: null });
+  });
+
+  it("mauvaise clé, pas de clé, ou clé non configurée : refusé", async () => {
+    expect((await appeler("/api/quotas/resume", "autre")).status).toBe(403);
+    expect((await appeler("/api/quotas/resume", null)).status).toBe(403);
+    expect((await appeler("/api/quotas/resume", "", { ...envTest })).status).toBe(403);
+  });
+
+  it("la clé ne donne accès à rien d'autre", async () => {
+    expect((await appeler("/api/quotas", "cle-cal")).status).toBe(403);
+    expect((await appeler("/api/accueil", "cle-cal")).status).toBe(403);
+  });
+});

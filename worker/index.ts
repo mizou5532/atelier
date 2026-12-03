@@ -12,6 +12,15 @@ import { veillerResets } from "./resets";
 import { envoyerEnAttente } from "./push";
 import { certificatsAccess, verifierJetonAcces, type ChercherCertificats } from "./acces";
 
+/** Comparaison en temps constant (une clé ne se devine pas caractère par caractère). */
+function egal(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
 export type Dependances = { certificats: ChercherCertificats };
 export type Contexte = { Bindings: Env; Variables: { identite: "proprietaire" | "service" } };
 
@@ -22,6 +31,14 @@ export function creerApp(deps: Dependances = { certificats: certificatsAccess })
   const app = new Hono<Contexte>();
 
   app.use("/api/*", async (c, suite) => {
+    // Le calendrier thermique lit le résumé des quotas par une liaison interne entre Workers (« service binding »).
+    // Ces appels ne passent pas par le cadenas Access : ils sont reconnus par une clé partagée, pour cette seule route.
+    const clePartagee = c.req.header("x-cle-atelier");
+    if (clePartagee !== undefined) {
+      const attendue = c.env.CLE_CALENDRIER;
+      if (attendue && egal(clePartagee, attendue) && c.req.method === "GET" && c.req.path === "/api/quotas/resume") return suite();
+      return c.json({ message: "Accès refusé." }, 403);
+    }
     const { ACCES_EQUIPE, ACCES_AUD, ACCES_COURRIEL, ACCES_SERVICE_ID } = c.env;
     if (!ACCES_EQUIPE || !ACCES_AUD || !ACCES_COURRIEL) {
       return c.json({ message: "Accès privé non configuré : l'API refuse toute requête." }, 403);

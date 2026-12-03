@@ -140,6 +140,23 @@ routesQuotas.post("/quotas/courriels", async (c) => {
   return c.body(null, 204);
 });
 
+/** Résumé compact pour le calendrier thermique : par compte, la session de 5 h et la semaine (Gemini pour Google). */
+routesQuotas.get("/quotas/resume", async (c) => {
+  const quotas = await construireQuotas(c.env.DB, new Date());
+  const mesure = (q: QuotaVue, nom: string) => {
+    const f = q.fenetres.find((x) => x.fenetre === nom);
+    return f ? { reste: f.reste, etat: f.etat, reinit: f.reinit ?? null } : null;
+  };
+  return c.json({
+    comptes: quotas.filter((q) => q.type === "claude" || q.type === "google").map((q) => ({
+      id: q.compteId, nom: q.nom, type: q.type, courriel: q.courriel, ouvrir: q.ouvrir, etoile: q.etoile,
+      session: mesure(q, q.type === "google" ? "Gemini · 5 h" : "session"),
+      semaine: mesure(q, q.type === "google" ? "Gemini · semaine" : "semaine"),
+      resetsDisponibles: q.resetsDisponibles, resetRecu: q.resetRecu,
+    })),
+  });
+});
+
 routesQuotas.get("/quotas", async (c) => {
   const db = c.env.DB;
   const courriels = (await db.prepare("SELECT courriel, type, compte_id FROM courriels_ia ORDER BY courriel").all<{ courriel: string; type: "claude" | "google"; compte_id: number | null }>()).results;

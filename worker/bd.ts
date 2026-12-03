@@ -10,6 +10,8 @@ export type Env = {
   GEMINI_MODELE?: string;
   /** Clé privée VAPID (JWK en texte JSON), pour les notifications web. Secret, jamais dans Git. */
   VAPID_CLE?: string;
+  /** Clé partagée avec le calendrier thermique (liaison interne entre Workers) pour lire le résumé des quotas. Secret. */
+  CLE_CALENDRIER?: string;
   NAVIGATEUR?: Fetcher;
   /** « 1 » dans les tests : aucune photo de site n'est prise avec le vrai navigateur. */
   SANS_NAVIGATEUR?: string;

@@ -143,7 +143,8 @@ async function traiter(m, expediteur) {
   }
   if (m.type === "ouvrir") {
     const o = await options();
-    if (!vientDe(expediteur, `${o.atelier}/`)) return { ok: false };
+    // Les boutons « Ouvrir » d'Atelier et les tuiles de quotas du calendrier thermique.
+    if (!vientDe(expediteur, `${o.atelier}/`) && !vientDe(expediteur, "https://calendrier.hamzahlal86.workers.dev/")) return { ok: false };
     if (m.compteType === "google") {
       await ecrire("googleActif", m.courriel);
       await chrome.tabs.create({ url: L.adresseCompteGoogle(m.courriel, m.adresse) });
