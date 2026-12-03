@@ -1,6 +1,6 @@
 # Atelier — Quotas IA, version 2 (document de conception)
 
-_Rédigé le 3 décembre 2026, à partir de la conversation avec le propriétaire. État : **à approuver**._
+_Rédigé le 3 décembre 2026, à partir de la conversation avec le propriétaire. État : **approuvé le 3 décembre 2026** (« oui et commence le projet »)._
 _Complète la conception d'origine (`2026-11-23-atelier-design.md`, sections 3.8, 4, 7 et 9.6), qui reste valable pour tout le reste._
 
 ---
@@ -14,6 +14,12 @@ Atelier a déjà une page Quotas (depuis le 23 novembre), mais en pratique elle 
 - **Claude** se remplit seulement par la barre d'état de Claude Code sur le Mac ou le PC. Or le propriétaire travaille maintenant **uniquement sur le web** (Claude Code sur claude.ai, Antigravity Remote) et parfois dans les apps. **Testé le 3 décembre :** dans une session Claude Code sur le web, la barre d'état ne se lance jamais. Le script de barre d'état n'a d'ailleurs jamais été installé.
 - **Google** se remplit à la main, et un seul compte Google est prévu. Il y en a maintenant deux.
 - Aujourd'hui, pour changer de compte, il **se déconnecte et se reconnecte** chaque fois, sur Claude comme sur Google.
+
+Il veut aussi être averti des **resets offerts par les compagnies**. Ses mots : « parfois, il y a des resets qui sont donnés par les compagnies […] ils font les annonces sur Twitter […] quand il y a un reset de programmé, je reçois soit une notification, soit dans l'interface, ça me le dit, quand ça va être quand, ou si ça a déjà été fait. **Très important cela.** » C'est fréquent :
+- Anthropic (@ClaudeDevs sur X) a remis tout le monde à zéro le 1er juin, les 10 et 16 juillet 2026, puis a offert le 10 novembre un reset complet **à réclamer soi-même avant le 10 décembre**;
+- Antigravity a eu 7 resets Gemini en novembre 2026, annoncés surtout par Varun Mohan sur X.
+
+Le propriétaire veut une solution **gratuite** (3 décembre) : pas d'accès payant à X.
 
 **Réussite :** sur son Mac ou son iPhone, Atelier montre ses 4 comptes. Pour chacun, il voit ce qui reste sur 5 h et sur la semaine, quand ça revient et depuis quand le chiffre est lu, sans rien taper. Sur le Mac, un clic sur un compte ouvre le bon site, connecté au bon compte.
 
@@ -46,12 +52,17 @@ La règle du 23 novembre disait : « Atelier ne touche jamais aux comptes IA. Il
    - « plein » tout seul après la réinitialisation;
    - « à confirmer » au-delà de 24 h;
    - la saisie à la main, en secours.
+6. **Veille des resets annoncés (très important pour le propriétaire)** :
+   - Atelier sait quand un reset général a été **fait**, est **prévu** (et quand), ou est **à réclamer** soi-même avant une date limite.
+   - Il le montre dans un bandeau et l'envoie en **notification** sur l'iPhone.
+   - Il confirme ensuite le reset avec les chiffres des comptes du propriétaire.
 
 ## 4. Non-objectifs (pas dans cette version)
 
 - Une extension pour Safari, l'iPhone ou Firefox. **Chrome sur le Mac seulement.** La même extension marchera aussi dans Chrome sur le PC, si le besoin vient.
 - Une publication sur le Chrome Web Store. L'extension est privée et s'installe à la main.
-- Les notifications (« un quota est revenu »). Elles restent prévues pour la version 2 d'Atelier.
+- Les autres notifications (« un quota est revenu », « ce projet s'endort »). Seules les annonces de resets envoient des notifications dans cette version.
+- Lire X (Twitter) directement : l'accès officiel est payant depuis 2026, et le propriétaire veut rester gratuit.
 - L'historique de consommation.
 - Les quotas de l'app Gemini (gemini.google.com/usage), qui sont séparés de ceux d'Antigravity. Ils pourront s'ajouter plus tard avec la même méthode de lecture à l'écran.
 
@@ -74,7 +85,7 @@ La règle du 23 novembre disait : « Atelier ne touche jamais aux comptes IA. Il
   - garde d'accès sur tout `/api/*`;
   - petits commits vérifiés, en français;
   - secrets jamais dans Git ni dans une conversation.
-- **Coût :** 0 $ de plus.
+- **Coût :** 0 $ de plus. La veille des resets utilise des sources gratuites seulement (décision du 3 décembre).
 - **Le cadenas :** l'extension écrit dans Atelier avec le **jeton de service Access « atelier-quotas »**. Il était prévu depuis le 23 novembre, mais n'a jamais été créé. Ce jeton ne permet **que** d'écrire des chiffres de quota.
 
 ## 7. Façons envisagées
@@ -85,7 +96,7 @@ La règle du 23 novembre disait : « Atelier ne touche jamais aux comptes IA. Il
 |---|---|
 | **A. Une extension Chrome qui lit ce que les sites affichent (sans requête de plus)** | **Choisie** (3 décembre) |
 | B. Le serveur maison, connecté aux comptes, interroge Google et Anthropic avec les jetons | **Refusée** : c'est interdit par les deux, et Google suspend des comptes pour ça en 2026 |
-| C. Claude Code officiel sur le serveur maison, qui lit `/usage` | **Acceptée en dernière étape, séparée** (voir 9.5) |
+| C. Claude Code officiel sur le serveur maison, qui lit `/usage` | **Acceptée en dernière étape, séparée** (voir 9.6) |
 | D. La barre d'état de Claude Code (le choix du 23 novembre) | **Gardée**, mais elle ne couvre pas le web (testé le 3 décembre) |
 | E. La saisie à la main | **Gardée en secours** |
 | F. Des outils tout faits (CodexBar, onWatch) | **Refusés** : ils utilisent les jetons (façon B), et leur doc ne dit pas qu'ils gèrent deux comptes Google |
@@ -98,6 +109,15 @@ La règle du 23 novembre disait : « Atelier ne touche jamais aux comptes IA. Il
 | Claude : l'extension garde les sessions des deux comptes et les échange au clic | **Choisie** |
 | Claude : deux profils Chrome | Refusée : un lien ne peut pas choisir dans quel profil s'ouvrir |
 | Firefox et ses conteneurs | Refusée : le propriétaire est sur Chrome |
+
+### Veille des resets annoncés
+
+| Façon | Décision |
+|---|---|
+| L'API officielle de X (environ 2 à 5 $ US par mois) | **Refusée** par le propriétaire : il veut rester gratuit |
+| **Les sites de suivi communautaires, gratuits et lisibles par un programme, recoupés entre eux** | **Choisie** (3 décembre) |
+| Reddit, les sites de nouvelles et le forum de Google, lus par l'IA d'Atelier | En réserve, si les sites de suivi ne suffisent pas |
+| **Les chiffres du propriétaire** (un quota qui remonte avant l'heure prévue) | **Choisie**, pour confirmer et repérer les resets non annoncés |
 
 ## 8. Ce que le propriétaire voit
 
@@ -141,6 +161,29 @@ Un petit panneau montre :
 - pour Claude, l'état des sessions gardées : « Claude 1 — prête ✓ » ou « reconnecte-toi une fois ».
 
 Les réglages se font une seule fois : l'adresse d'Atelier et le jeton « atelier-quotas », collés dans la page d'options de l'extension.
+
+### 8.4 Les resets annoncés
+
+En haut de l'accueil et de la page Quotas, un bandeau par annonce récente (esquisse) :
+
+```
+🎁 Claude : reset à réclamer avant le mer. 10 déc. 17 h (dans 6 j)
+   Pour Claude 1 et Claude 2 → claude.ai, Réglages, Usage   [Ouvrir Claude 1] [Ouvrir Claude 2]
+✅ Antigravity : reset Gemini fait le mer. 26 nov. 14 h — arrivé sur Google 1 ✓, Google 2 : pas encore lu
+🕒 Claude : reset prévu le ven. 5 déc. 12 h (annoncé il y a 2 h)
+   Prévision : prochain reset Claude probable dans environ 9 jours (estimation de claudereset.org, pas une annonce)
+```
+
+- Chaque annonce montre sa source (lien vers la publication d'origine) et l'heure de Montréal.
+- **Une annonce « faite » disparaît du bandeau après 48 h.** Elle reste dans l'historique, sur la page Quotas.
+- **Une annonce « à réclamer » reste tant que la date limite n'est pas passée.** Le propriétaire peut cocher « Réclamé » par compte, pour la retirer.
+- **Les prévisions** sont toujours écrites comme des estimations, avec leur source, et ne déclenchent jamais de notification.
+
+**Les notifications (iPhone et Mac)**
+- Une notification à chaque **nouvelle** annonce : reset fait, prévu, ou à réclamer.
+- Un rappel **24 h avant** la fin d'un reset à réclamer, s'il n'est pas coché « Réclamé » sur tous les comptes concernés.
+- Une notification quand un reset **arrive vraiment** sur un compte, s'il était annoncé.
+- Aucune notification la nuit (23 h à 7 h, heure de Montréal) : elle attend 7 h, sauf un rappel de fin de reset à réclamer.
 
 ## 9. Comment ça marche
 
@@ -210,7 +253,38 @@ Les réglages se font une seule fois : l'adresse d'Atelier et le jeton « atelie
 - **Ce que le propriétaire fait une fois, guidé :** il ajoute ses deux comptes Google dans le même profil Chrome (sa photo en haut à droite → « Ajouter un compte »).
 - **Le lien d'Atelier** passe par le sélecteur de comptes de Google avec le courriel du compte, puis arrive sur `https://antigravity.google.com/remote`. L'étape 0 vérifie quelle forme de lien Antigravity respecte : le sélecteur de comptes, ou `authuser=`.
 
-### 9.5 Étape séparée : Claude Code sur le serveur maison (à confirmer)
+### 9.5 La veille des resets annoncés
+
+**Les sources (gratuites, sans clé)**
+- **Claude :**
+  - `claude-resets.com/api/resets` (JSON). Ce flux est déjà utilisé par l'outil libre AI Usage Clock (licence MIT). Pour chaque événement : `id`, `date`, `kind`, `resetType` (`banked` = à réclamer, sinon fait), `scope`, `verification`, `note` et `url`.
+  - LimitReset (JSON, données sous licence CC BY 4.0 : on le cite comme source) et claudereset.org (JSON, avec une prévision) en second.
+- **Antigravity :** agy-resets.com, nextreset.org, agyhub.dev et antigravityreset.com, selon ceux qui offrent un flux lisible (étape 0). Ils suivent surtout Varun Mohan (@_mohansolo) et l'équipe d'Antigravity sur X.
+- **Vérification à l'étape 0, depuis Atelier :** l'adresse et le format exacts de chaque flux. Le réseau de la session de conception bloquait ces sites. On garde au moins **deux sources par produit** quand c'est possible.
+
+**Le fonctionnement**
+- La minuterie existante (toutes les 15 minutes) lit les sources. Cette étape est séparée de la synchronisation GitHub : si une partie échoue, l'autre continue.
+- Chaque source a son petit **lecteur**, qui transforme son format en annonces communes : produit (Claude ou Antigravity), type (`fait`, `prevu`, `a_reclamer` ou `prevision`), date de l'annonce, date du reset ou date limite, portée (forfaits et groupes de modèles), lien vers la publication d'origine et source.
+- **Recoupement :** deux sources qui parlent du même reset (même produit, même type, dates à moins de 6 h d'écart, ou même lien d'origine) donnent **une seule** annonce, avec plusieurs sources. Une annonce vue par une seule source porte la mention « une seule source ».
+- **Portée :** on garde seulement ce qui touche les forfaits du propriétaire. Pour Claude, c'est Pro et Max (et « tout le monde ») : il faudra noter le forfait de chaque compte dans Atelier. Pour Antigravity, c'est le forfait AI Pro, ou « tout le monde ».
+- **Pas d'IA nécessaire** si les sources donnent des champs structurés. Si une source ne donne que du texte, l'IA d'Atelier (Gemini) peut le classer, mais ce texte est traité comme une donnée, jamais comme une consigne.
+- **Confirmation par les chiffres du propriétaire :**
+  - après un reset annoncé comme fait, quand un quota d'un compte concerné remonte (par exemple de 30 % à 100 % qui reste, avant l'heure normale), Atelier note « arrivé sur Claude 1 »;
+  - un quota qui remonte avant l'heure prévue **sans** annonce donne « reset surprise repéré sur Claude 1 ».
+- **Une source muette ou cassée :** Atelier la marque « source injoignable depuis… » dans la page Quotas. Il ne plante jamais, et ne donne jamais un faux « aucun reset ».
+
+**Les notifications**
+- Ce sont des notifications web (Web Push), gratuites. Elles sont reçues par l'app Atelier installée sur l'écran d'accueil de l'iPhone (iOS 16.4 ou plus récent) et par Chrome sur le Mac.
+- Atelier a besoin pour ça d'un petit service worker et d'une paire de clés VAPID. La clé privée est un secret du Worker, jamais dans Git.
+- Le propriétaire active les notifications une fois, par un bouton dans Réglages, sur chaque appareil.
+- **Repli si les notifications web ne marchent pas sur l'iPhone** (par exemple si l'app installée ne garde pas le cadenas) : un courriel au propriétaire, envoyé par Cloudflare à son adresse vérifiée, sans frais. On le vérifie à l'étape 0.
+- Le texte d'une notification est court et ne contient pas de lien externe. Un toucher ouvre la page Quotas d'Atelier.
+
+**La sécurité**
+- Les données des sources viennent de l'extérieur. Atelier ne les affiche jamais comme du HTML.
+- Les liens d'origine ne sont gardés que s'ils sont en `https` et pointent vers une adresse connue : x.com, twitter.com, claude.ai, clau.de, anthropic.com, google.com, antigravity.google, blog.google, ou le site de la source.
+
+### 9.6 Étape séparée : Claude Code sur le serveur maison (à confirmer)
 
 **Où**
 - Un service Docker sur le serveur maison (MacBook Air 2020 sous Ubuntu, Docker, Tailscale), à côté des services de l'IPTV, par exemple dans `~/services/atelier-quotas/`.
@@ -240,7 +314,7 @@ Les réglages se font une seule fois : l'adresse d'Atelier et le jeton « atelie
 
 ## 11. Sécurité
 
-- **Le jeton « atelier-quotas »** est un jeton de service Cloudflare Access, accepté seulement sur les routes d'écriture de quotas. Il est rangé dans les options de l'extension (Mac) et, pour l'étape 9.5, dans un fichier `.env` du serveur, hors de Git.
+- **Le jeton « atelier-quotas »** est un jeton de service Cloudflare Access, accepté seulement sur les routes d'écriture de quotas. Il est rangé dans les options de l'extension (Mac) et, pour l'étape 9.6, dans un fichier `.env` du serveur, hors de Git.
 - **Les sessions Claude** restent dans le stockage local de l'extension, sur le Mac.
 - **L'extension :**
   - permissions minimales (voir 9.1);
@@ -254,6 +328,7 @@ Les réglages se font une seule fois : l'adresse d'Atelier et le jeton « atelie
 2. Ajouter ses deux comptes Google dans son profil Chrome.
 3. Installer l'extension : télécharger le dossier depuis la page Quotas d'Atelier (derrière le cadenas), puis `chrome://extensions` → « Mode développeur » → « Charger l'extension non empaquetée ». Coller l'adresse d'Atelier et le jeton dans les options.
 4. Se connecter une fois à chaque compte Claude sur claude.ai, et ouvrir « View Usage » une fois avec chaque compte Google.
+5. Pour les notifications : sur l'iPhone, ouvrir l'app Atelier installée → Réglages → « Recevoir les notifications de resets » et accepter. Faire la même chose dans Chrome sur le Mac.
 
 Pour les mises à jour de l'extension : un bouton « Télécharger la dernière version » dans Atelier, puis « Recharger » dans `chrome://extensions`.
 
@@ -265,14 +340,17 @@ Pour les mises à jour de l'extension : un bouton « Télécharger la dernière 
    - le lien de compte Google vers Antigravity;
    - l'échange de session sur claude.ai avec deux comptes, et le fait que les sessions web continuent de tourner.
 
-   **Si une vérification échoue :** le compte concerné passe en saisie à la main dans Atelier, comme le 23 novembre.
+   Atelier, déjà en ligne, vérifie aussi les flux des sites de suivi des resets (adresse, format et fraîcheur), et la réception d'une notification web sur l'iPhone.
+
+   **Si une vérification échoue :** le compte concerné passe en saisie à la main dans Atelier, comme le 23 novembre. Une source de resets qui échoue est remplacée par une autre; et si les notifications web échouent, on passe au courriel.
 1. **Atelier :**
    - les 4 comptes, les groupes Google, la nouvelle route et la garde élargie;
    - l'association des courriels Google;
    - les deux étoiles, et « Ouvrir » sous forme de liens simples.
+1 bis. **La veille des resets** : lecteurs des sources, recoupement, bandeau et historique, notifications et confirmation par les chiffres. Elle passe en premier parce qu'elle ne dépend pas de l'extension et que le propriétaire la juge très importante.
 2. **L'extension, volet lecture :** Antigravity et claude.ai, l'envoi à Atelier, le panneau d'état, et le téléchargement depuis Atelier.
 3. **L'extension, volet changement de compte :** les sessions Claude gardées, et « Ouvrir » relié à l'extension.
-4. **(Séparée, à confirmer) Claude Code sur le serveur maison** (9.5).
+4. **(Séparée, à confirmer) Claude Code sur le serveur maison** (9.6).
 
 À chaque étape :
 - tests vitest pour les lecteurs de texte (sur des exemples de texte des panneaux enregistrés), les routes et la garde;
@@ -287,10 +365,15 @@ Pour les mises à jour de l'extension : un bouton « Télécharger la dernière 
 - La liste exacte des témoins de claude.ai à échanger. Ceux de Cloudflare ne sont pas touchés.
 - La forme du lien de compte Google.
 - L'outil qui pilote Claude Code à l'étape 4 (pseudo-terminal) et la fréquence finale.
+- Pour la veille des resets :
+  - la liste finale des sources et leurs lecteurs;
+  - la règle exacte de recoupement;
+  - le chiffrement des notifications web (Web Crypto, sans dépendance si possible);
+  - le schéma des tables (annonces, sources, abonnements aux notifications, « Réclamé » par compte).
 
 ## 15. Choix faits par Claude (à vérifier par le propriétaire en lisant)
 
-- **Ton « oui » a été compris comme un oui aux trois points, y compris Claude Code sur le serveur (9.5).** Je te l'avais déconseillé pour l'instant. Il est en dernière étape et séparé : dis-le si tu voulais dire non pour celui-là.
+- **Ton « oui » a été compris comme un oui aux trois points, y compris Claude Code sur le serveur (9.6).** Je te l'avais déconseillé pour l'instant. Il est en dernière étape et séparé : dis-le si tu voulais dire non pour celui-là.
 - « Google (Antigravity) » devient « Google 1 ».
 - Les groupes s'appellent « Gemini » et « Claude et GPT », comme dans Antigravity.
 - Deux étoiles, « Pour Claude » et « Pour Gemini », au lieu d'une seule.
@@ -298,3 +381,11 @@ Pour les mises à jour de l'extension : un bouton « Télécharger la dernière 
 - Au plus un envoi par minute et par compte; le serveur (étape 4) lit toutes les 15 minutes.
 - Chrome sur le Mac seulement; aucune publication sur le Chrome Web Store; l'extension se télécharge depuis Atelier.
 - Une vérification de l'étape 0 qui échoue fait passer le compte concerné en saisie à la main.
+- **Veille des resets :**
+  - une annonce « faite » quitte le bandeau après 48 h; une annonce « à réclamer » reste jusqu'à la date limite, avec une case « Réclamé » par compte;
+  - un rappel 24 h avant la date limite;
+  - pas de notification entre 23 h et 7 h, sauf le rappel de fin;
+  - les prévisions sans notification;
+  - deux sources par produit quand c'est possible;
+  - le forfait de chaque compte noté dans Atelier, pour filtrer les annonces;
+  - les notifications web d'abord, le courriel en repli.
