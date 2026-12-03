@@ -4,14 +4,15 @@ import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { FENETRES_GOOGLE, lireSaisieQuota } from "../../shared/quotas";
 import { BandeauResets } from "../composants/BandeauResets";
-import { dateCourteMontreal } from "../../shared/temps";
+import { dateCourteMontreal, relatif } from "../../shared/temps";
 import { useResets } from "../resets";
 
 type Donnees = { quotas: QuotaVue[]; aAssocier: { courriel: string; type: "claude" | "google" }[]; courriels: { courriel: string; type: string; compteId: number }[] };
 
 const ORIGINES: Record<string, string> = { barre: "barre d'état", ecran: "lu à l'écran", serveur: "serveur", main: "à la main" };
 
-const NOMS: Record<string, string> = { session: "Session (5 h)", semaine: "Semaine" };
+const NOMS: Record<string, string> = { session: "Session (5 h)", semaine: "Semaine", "Gemini · 5 h": "Session (5 h)", "Gemini · semaine": "Semaine" };
+const FENETRES_GEMINI = FENETRES_GOOGLE.filter((f) => f.startsWith("Gemini"));
 
 function texteFenetre(f: QuotaVue["fenetres"][number]): string {
   if (f.etat === "plein") return "réinitialisée, pleine";
@@ -45,6 +46,7 @@ export function Quotas(_props: { id?: number }) {
             {q.courriel && <span className="discret">{q.courriel}</span>}
             {q.ouvrir && <a className="bouton-doux" href={q.ouvrir} data-compte={q.compteId} data-type={q.type} data-courriel={q.courriel ?? ""} target="_blank" rel="noopener">Ouvrir</a>}
           </div>
+          {q.resetRecu && <p className="bandeau-cadeau">🎁 Reset gratuit reçu {relatif(q.resetRecu.le, new Date())} ({dateCourteMontreal(q.resetRecu.le)})</p>}
           {q.resetsDisponibles && q.resetsDisponibles.nombre > 0 && (
             <p className="bandeau-cadeau">🎁 {q.resetsDisponibles.nombre} reset{q.resetsDisponibles.nombre > 1 ? "s" : ""} gratuit{q.resetsDisponibles.nombre > 1 ? "s" : ""} à utiliser{q.resetsDisponibles.prochaineFin ? ` avant ${dateCourteMontreal(q.resetsDisponibles.prochaineFin)}` : ""}</p>
           )}
@@ -100,7 +102,7 @@ export function Quotas(_props: { id?: number }) {
 }
 
 function SaisieMain({ compteId, enregistrer }: { compteId: number; enregistrer: (c: { compteId: number; fenetre: string; reste: number | "bloque"; revientDansHeures: number }) => void }) {
-  const [fenetre, setFenetre] = useState<string>(FENETRES_GOOGLE[0]);
+  const [fenetre, setFenetre] = useState<string>(FENETRES_GEMINI[0]);
   const [reste, setReste] = useState("");
   const [heures, setHeures] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -112,7 +114,7 @@ function SaisieMain({ compteId, enregistrer }: { compteId: number; enregistrer: 
       setErreur(null);
       enregistrer({ compteId, fenetre, ...lu });
     }}>
-      <label>Fenêtre<select value={fenetre} onChange={(e) => setFenetre(e.target.value)}>{FENETRES_GOOGLE.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+      <label>Fenêtre<select value={fenetre} onChange={(e) => setFenetre(e.target.value)}>{FENETRES_GEMINI.map((n) => <option key={n} value={n}>{NOMS[n]}</option>)}</select></label>
       <label>Il reste (%)<input value={reste} onChange={(e) => setReste(e.target.value)} required placeholder="60 ou bloqué" inputMode="numeric" /></label>
       <label>Revient dans (heures)<input value={heures} onChange={(e) => setHeures(e.target.value)} required placeholder="3 h ou 2 jours" /></label>
       <div className="choix"><button type="submit">Enregistrer</button></div>

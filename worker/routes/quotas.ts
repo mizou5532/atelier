@@ -14,7 +14,8 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
   const comptes = (await db.prepare("SELECT * FROM comptes_ia ORDER BY ordre").all<Compte>()).results;
   const lignes = (await db.prepare("SELECT * FROM quotas").all<Ligne>()).results;
   const vues = comptes.map((c) => {
-    const siennes = lignes.filter((l) => l.compte_id === c.id)
+    // Antigravity offre aussi Claude et GPT : le propriétaire ne veut voir que Gemini (3 décembre 2026).
+    const siennes = lignes.filter((l) => l.compte_id === c.id && !(c.type === "google" && l.fenetre.startsWith("Claude et GPT")))
       .sort((a, b) => (a.fenetre === "session" ? -1 : b.fenetre === "session" ? 1 : a.fenetre.localeCompare(b.fenetre)));
     return { compte: c, fenetres: siennes.map((l) => ({ ligne: l, vue: vueQuota(l, maintenant) })) };
   });
@@ -22,6 +23,10 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
     id: v.compte.id, type: v.compte.type,
     fenetres: Object.fromEntries(v.fenetres.map((f) => [f.ligne.fenetre, f.vue])),
   })));
+  const recus = (await db.prepare(
+    `SELECT a.compte_id, MAX(a.le) AS le FROM arrivees_reset a JOIN annonces_reset r ON r.id = a.annonce_id
+     WHERE r.type = 'fait' AND a.le >= ? GROUP BY a.compte_id`,
+  ).bind(new Date(maintenant.getTime() - 7 * 86_400_000).toISOString()).all<{ compte_id: number; le: string }>()).results;
   const resets = (await db.prepare("SELECT compte_id, nombre, prochaine_fin FROM resets_compte").all<{ compte_id: number; nombre: number; prochaine_fin: string | null }>()).results;
   const courriels = (await db.prepare("SELECT courriel, compte_id FROM courriels_ia WHERE compte_id IS NOT NULL ORDER BY courriel").all<{ courriel: string; compte_id: number }>()).results;
   return vues.map((v) => {
@@ -29,6 +34,7 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
     return {
       compteId: v.compte.id, nom: v.compte.nom, type: v.compte.type, plusLibre: etoile !== null, etoile,
       courriel: courriels.find((x) => x.compte_id === v.compte.id)?.courriel ?? null, ouvrir: v.compte.ouvrir,
+      resetRecu: (() => { const r = recus.find((x) => x.compte_id === v.compte.id); return r ? { le: r.le } : null; })(),
       resetsDisponibles: (() => { const r = resets.find((x) => x.compte_id === v.compte.id); return r ? { nombre: r.nombre, prochaineFin: r.prochaine_fin } : null; })(),
       fenetres: v.fenetres.map(({ ligne, vue }: { ligne: Ligne; vue: VueQuota }) => ({
         fenetre: ligne.fenetre, reste: vue.reste, etat: vue.etat, reinit: vue.reinit, source: ligne.source,

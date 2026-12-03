@@ -119,3 +119,11 @@ test("adresse de compte Google", () => {
   assert.equal(L.adresseCompteGoogle("g1@gmail.com", "https://antigravity.google.com/remote"),
     "https://accounts.google.com/AccountChooser?Email=g1%40gmail.com&continue=https%3A%2F%2Fantigravity.google.com%2Fremote");
 });
+
+test("versions : la plus récente", () => {
+  assert.equal(L.versionPlusRecente("1.1.0", "1.0.1"), true);
+  assert.equal(L.versionPlusRecente("1.0.10", "1.0.9"), true);
+  assert.equal(L.versionPlusRecente("1.0.1", "1.0.1"), false);
+  assert.equal(L.versionPlusRecente("1.0.0", "1.2"), false);
+  assert.equal(L.versionPlusRecente("pas une version", "1.0.0"), false);
+});

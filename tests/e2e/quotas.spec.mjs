@@ -28,7 +28,8 @@ test("page Quotas : quatre comptes, groupes, deux étoiles, Ouvrir, saisie et as
   await page.getByRole("heading", { name: "Quotas IA" }).waitFor();
   assert.ok(await page.getByText("★ Pour Claude : Claude 2 · ★ Pour Gemini : Google 1").isVisible());
   const g1 = page.locator("section", { has: page.getByRole("heading", { name: "Google 1" }) });
-  assert.ok(await g1.locator(".quota-texte").getByText("Gemini · semaine").isVisible());
+  assert.ok(await g1.locator(".quota-texte").getByText("Semaine", { exact: true }).isVisible());
+  assert.ok(await g1.locator(".quota-texte").getByText("Session (5 h)", { exact: true }).isVisible());
   assert.ok(await g1.getByText("reste 79 %", { exact: false }).isVisible());
   assert.ok(await g1.getByText("lu à l'écran · il y a 2 h").first().isVisible());
   assert.equal(await g1.getByRole("link", { name: "Ouvrir" }).getAttribute("href"), "https://antigravity.google.com/remote");
@@ -39,7 +40,7 @@ test("page Quotas : quatre comptes, groupes, deux étoiles, Ouvrir, saisie et as
   assert.equal(await c1.getByRole("link", { name: "Ouvrir" }).getAttribute("data-courriel"), "un@exemple.ca");
   // Saisie à la main pour Google : une liste des 4 fenêtres d'Antigravity.
   const g2 = page.locator("section", { has: page.getByRole("heading", { name: "Google 2" }) });
-  assert.equal(await g2.getByLabel("Fenêtre").locator("option").count(), 4);
+  assert.equal(await g2.getByLabel("Fenêtre").locator("option").count(), 2);
   await g2.getByLabel("Fenêtre").selectOption("Gemini · semaine");
   await g2.getByLabel("Il reste (%)").fill("60");
   await g2.getByLabel("Revient dans (heures)").fill("3");

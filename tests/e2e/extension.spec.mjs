@@ -105,6 +105,29 @@ test("claude.ai : la page Usage envoie les chiffres et le reset gratuit, avec le
   await page.close();
 });
 
+test("claude.ai sans courriel visible : l'extension le demande, puis envoie", async () => {
+  recus.length = 0;
+  await travailleur.evaluate(() => chrome.storage.local.set({ claudeActif: null, envois: {} }));
+  const page = await contexte.newPage();
+  await page.route("https://claude.ai/api/account", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.goto("https://claude.ai/settings/usage");
+  await attendre(async () => (await travailleur.evaluate(() => chrome.storage.local.get("etat"))).etat?.claudeInconnu === true);
+  const id = new URL(travailleur.url()).host;
+  const fenetre = await contexte.newPage();
+  await fenetre.goto(`chrome-extension://${id}/fenetre.html`);
+  await fenetre.fill("#courrielClaude", "c@exemple.ca");
+  await fenetre.click("#choisirClaude");
+  const lecture = await attendre(() => recus.find((r) => r.type === "claude"));
+  assert.equal(lecture.courriel, "c@exemple.ca");
+  await travailleur.evaluate(async () => { // remettre l'état des autres tests
+    const s = (await chrome.storage.local.get("sessionsClaude")).sessionsClaude || {};
+    delete s["c@exemple.ca"];
+    await chrome.storage.local.set({ sessionsClaude: s, claudeActif: "a@exemple.ca" });
+  });
+  await fenetre.close();
+  await page.close();
+});
+
 test("Antigravity : le panneau View Usage envoie les 4 fenêtres du bon compte", async () => {
   recus.length = 0;
   const page = await contexte.newPage();
@@ -114,6 +137,26 @@ test("Antigravity : le panneau View Usage envoie les 4 fenêtres du bon compte",
   assert.equal(lecture.courriel, "g1@gmail.com");
   assert.deepEqual(lecture.fenetres.map((f) => [f.fenetre, f.reste]), [
     ["Gemini · semaine", 79], ["Gemini · 5 h", 100], ["Claude et GPT · semaine", 99], ["Claude et GPT · 5 h", 100]]);
+  await page.close();
+});
+
+test("courriel pas encore associé dans Atelier (202) : la lecture est renvoyée ensuite", async () => {
+  reponseAtelier = 202;
+  recus.length = 0;
+  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
+  const page = await contexte.newPage();
+  await page.goto("https://antigravity.google.com/remote/abc");
+  await page.click("#voir");
+  await attendre(() => recus.length === 1);
+  reponseAtelier = 204;
+  const id = new URL(travailleur.url()).host;
+  const fenetre = await contexte.newPage();
+  await fenetre.goto(`chrome-extension://${id}/fenetre.html`); // ouvrir la fenêtre relance les envois en attente
+  await attendre(() => recus.length === 2);
+  assert.equal(recus[1].courriel, "g1@gmail.com");
+  const attente = await travailleur.evaluate(() => chrome.storage.local.get("aRenvoyer"));
+  assert.deepEqual(attente.aRenvoyer, {});
+  await fenetre.close();
   await page.close();
 });
 

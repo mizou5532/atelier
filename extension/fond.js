@@ -16,7 +16,7 @@ async function options() {
 async function noterEtat(changement) {
   const etat = { ...(await lire("etat", {})), ...changement };
   await ecrire("etat", etat);
-  const alerte = etat.atelier === "reconnecter" || etat.atelier === "erreur" || !!etat.googleInconnu;
+  const alerte = etat.atelier === "reconnecter" || etat.atelier === "erreur" || !!etat.googleInconnu || !!etat.claudeInconnu;
   await chrome.action.setBadgeText({ text: alerte ? "!" : "" });
   if (alerte) await chrome.action.setBadgeBackgroundColor({ color: "#DC2626" });
 }
@@ -47,8 +47,11 @@ async function envoyer(lecture) {
     await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: `Atelier a refusé la lecture (${r.status}).` });
     return;
   }
-  envois[cle] = { empreinte, quand: maintenant };
-  await ecrire("envois", envois);
+  const aRenvoyer = await lire("aRenvoyer", {});
+  if (r.status === 202) aRenvoyer[cle] = lecture; // pas encore associé : on renverra tout seul
+  else delete aRenvoyer[cle];
+  await ecrire("aRenvoyer", aRenvoyer);
+  if (r.status === 204) { envois[cle] = { empreinte, quand: maintenant }; await ecrire("envois", envois); }
   const lectures = await lire("lectures", {});
   lectures[cle] = { quand: maintenant, fenetres: lecture.fenetres, associer: r.status === 202 };
   await ecrire("lectures", lectures);
@@ -112,8 +115,9 @@ async function traiter(m, expediteur) {
   if (m.type === "compte-claude" && vientDe(expediteur, "https://claude.ai/")) {
     await ecrire("claudeActif", m.courriel);
     await garderSessionActive();
+    await noterEtat({ claudeInconnu: false });
     const enAttente = await lire("claudeEnAttente", null);
-    if (enAttente && Date.now() - enAttente.quand < 120_000) {
+    if (enAttente && Date.now() - enAttente.quand < 30 * 60_000) {
       await ecrire("claudeEnAttente", null);
       await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
     }
@@ -121,7 +125,11 @@ async function traiter(m, expediteur) {
   }
   if (m.type === "lecture" && m.source === "claude" && vientDe(expediteur, "https://claude.ai/")) {
     const courriel = await lire("claudeActif", null);
-    if (!courriel) { await ecrire("claudeEnAttente", { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles }); return { ok: true }; }
+    if (!courriel) {
+      await ecrire("claudeEnAttente", { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
+      await noterEtat({ claudeInconnu: true, message: "Chiffres Claude reçus : il manque le courriel du compte (écris-le ci-dessous)." });
+      return { ok: true };
+    }
     await envoyer({ type: "claude", courriel, fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
     return { ok: true };
   }
@@ -144,7 +152,16 @@ async function traiter(m, expediteur) {
     }
     return { ok: true };
   }
-  if (m.type === "compte-google-choisi" && !expediteur.tab) {
+  if (m.type === "compte-claude-choisi" && vientDe(expediteur, chrome.runtime.getURL(""))) {
+    await ecrire("claudeActif", m.courriel);
+    await garderSessionActive();
+    const enAttente = await lire("claudeEnAttente", null);
+    await ecrire("claudeEnAttente", null);
+    await noterEtat({ claudeInconnu: false });
+    if (enAttente) await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
+    return { ok: true };
+  }
+  if (m.type === "compte-google-choisi" && vientDe(expediteur, chrome.runtime.getURL(""))) {
     await ecrire("googleActif", m.courriel);
     const enAttente = await lire("googleEnAttente", null);
     await ecrire("googleEnAttente", null);
@@ -155,7 +172,57 @@ async function traiter(m, expediteur) {
   return { ok: false };
 }
 
+// --- Mises à jour --------------------------------------------------------------------------------------
+// Le programme de mise à jour (Windows : outils/installer-extension.ps1) copie la nouvelle version dans le dossier
+// de l'extension; l'extension voit sur GitHub qu'une version plus récente existe et se recharge depuis ce dossier.
+const MANIFESTE_DISTANT = "https://raw.githubusercontent.com/mizou5532/atelier/main/extension/manifest.json";
+
+async function verifierMiseAJour(recharger) {
+  const locale = chrome.runtime.getManifest().version;
+  let distante;
+  try {
+    const r = await fetch(MANIFESTE_DISTANT, { cache: "no-store" });
+    distante = (await r.json()).version;
+  } catch {
+    return;
+  }
+  const disponible = L.versionPlusRecente(distante, locale) ? distante : null;
+  await ecrire("miseAJour", { locale, disponible, verifieeLe: Date.now() });
+  if (disponible && recharger) {
+    const essais = await lire("essaisRechargement", {});
+    if (Date.now() - (essais[disponible] || 0) < 25 * 60_000) return;
+    essais[disponible] = Date.now();
+    await ecrire("essaisRechargement", essais);
+    chrome.runtime.reload(); // relit le dossier : la nouvelle version s'il a déjà été mis à jour
+  }
+}
+
+async function renvoyer() {
+  const aRenvoyer = await lire("aRenvoyer", {});
+  for (const lecture of Object.values(aRenvoyer)) await envoyer(lecture);
+}
+
+const programmer = () => {
+  chrome.alarms.create("miseAJour", { periodInMinutes: 30, delayInMinutes: 1 });
+  chrome.alarms.create("renvoi", { periodInMinutes: 2 });
+};
+chrome.runtime.onInstalled.addListener(programmer);
+chrome.runtime.onStartup.addListener(programmer);
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "miseAJour") verifierMiseAJour(true);
+  if (a.name === "renvoi") renvoyer();
+});
+
 chrome.runtime.onMessage.addListener((message, expediteur, repondre) => {
+  if (message && message.type === "mettre-a-jour" && vientDe(expediteur, chrome.runtime.getURL(""))) {
+    repondre({ ok: true });
+    chrome.runtime.reload();
+    return false;
+  }
+  if (message && message.type === "verifier-mise-a-jour" && vientDe(expediteur, chrome.runtime.getURL(""))) {
+    Promise.all([verifierMiseAJour(false), renvoyer()]).then(() => repondre({ ok: true }));
+    return true;
+  }
   traiter(message, expediteur).then(repondre, (e) => repondre({ ok: false, erreur: String(e) }));
   return true;
 });

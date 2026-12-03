@@ -6,7 +6,11 @@ const ilYa = (quand) => {
 const texte = (el, t) => { el.textContent = t; return el; };
 
 async function afficher() {
-  const d = await chrome.storage.local.get(["etat", "lectures", "sessionsClaude", "claudeActif", "options"]);
+  const d = await chrome.storage.local.get(["etat", "lectures", "sessionsClaude", "claudeActif", "options", "miseAJour"]);
+  const maj = d.miseAJour || {};
+  const version = chrome.runtime.getManifest().version;
+  texte(document.getElementById("version"), maj.disponible ? `Version ${version} · la ${maj.disponible} est disponible.` : `Version ${version}.`);
+  document.getElementById("mettreAJour").hidden = !maj.disponible;
   const etat = d.etat || {};
   const atelier = ((d.options && d.options.atelier) || ATELIER_PAR_DEFAUT).replace(/\/+$/, "");
   document.getElementById("ouvrirAtelier").href = `${atelier}/quotas`;
@@ -15,6 +19,7 @@ async function afficher() {
   texte(boite, etat.atelier === "ok" ? `Atelier relié ✓ (envoi ${ilYa(etat.atelierDepuis)})${etat.message ? ` · ${etat.message}` : ""}`
     : etat.message || "Rien envoyé pour l'instant.");
   document.getElementById("google").hidden = !etat.googleInconnu;
+  document.getElementById("claude").hidden = !etat.claudeInconnu;
 
   const lectures = document.getElementById("lectures");
   const entrees = Object.entries(d.lectures || {});
@@ -32,6 +37,13 @@ async function afficher() {
   }
 }
 
+document.getElementById("choisirClaude").addEventListener("click", async () => {
+  const courriel = document.getElementById("courrielClaude").value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(courriel)) return;
+  await chrome.runtime.sendMessage({ type: "compte-claude-choisi", courriel });
+  await afficher();
+});
+
 document.getElementById("choisirGoogle").addEventListener("click", async () => {
   const courriel = document.getElementById("courrielGoogle").value.trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(courriel)) return;
@@ -39,4 +51,7 @@ document.getElementById("choisirGoogle").addEventListener("click", async () => {
   await afficher();
 });
 
+document.getElementById("mettreAJour").addEventListener("click", () => chrome.runtime.sendMessage({ type: "mettre-a-jour" }));
+
+chrome.runtime.sendMessage({ type: "verifier-mise-a-jour" }).then(afficher, afficher);
 afficher();

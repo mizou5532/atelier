@@ -164,3 +164,30 @@ describe("resets gratuits par compte et jeton du serveur", () => {
     expect(r.status).toBe(403);
   });
 });
+
+describe("Google : seulement Gemini, et le reset gratuit reçu", () => {
+  beforeEach(async () => {
+    await db.batch(["reclames", "arrivees_reset"].map((t) => db.prepare(`DELETE FROM ${t}`)));
+    await db.batch(["annonces_reset", "quotas", "courriels_ia"].map((t) => db.prepare(`DELETE FROM ${t}`)));
+    await db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)").run();
+  });
+
+  it("les fenêtres Claude et GPT d'Antigravity ne sont pas montrées", async () => {
+    await lire({ type: "google", courriel: "g1@exemple.ca", origine: "ecran", fenetres: [
+      { fenetre: "Gemini · 5 h", reste: 100, reinit_le: null }, { fenetre: "Gemini · semaine", reste: 79, reinit_le: null },
+      { fenetre: "Claude et GPT · 5 h", reste: 100, reinit_le: null }, { fenetre: "Claude et GPT · semaine", reste: 99, reinit_le: null }] });
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas.find((x: any) => x.nom === "Google 1");
+    expect(q.fenetres.map((f: any) => f.fenetre)).toEqual(["Gemini · 5 h", "Gemini · semaine"]);
+  });
+
+  it("un reset arrivé sur le compte dans les 7 derniers jours est montré", async () => {
+    const il_y_a_2_jours = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    await db.batch([
+      db.prepare("INSERT INTO annonces_reset (id, produit, type, annonce_le, reset_le, vue_le) VALUES ('r1', 'antigravity', 'fait', ?, ?, ?)").bind(il_y_a_2_jours, il_y_a_2_jours, il_y_a_2_jours),
+      db.prepare("INSERT INTO arrivees_reset VALUES ('r1', 3, ?)").bind(il_y_a_2_jours),
+    ]);
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    expect(q.find((x: any) => x.nom === "Google 1").resetRecu).toEqual({ le: il_y_a_2_jours });
+    expect(q.find((x: any) => x.nom === "Google 2").resetRecu).toBeNull();
+  });
+});
