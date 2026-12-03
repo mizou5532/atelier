@@ -2,6 +2,10 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { chiffrerCharge, jetonVapid, clePubliqueVapid, planifier, envoyerEnAttente } from "../worker/push";
 import { api, envTest } from "./aide";
 
+/** Paramètre ECDH de deriveBits : les types Cloudflare l'appellent « $public », le moteur attend « public » (norme Web Crypto). */
+const ecdh = (cle: CryptoKey) => ({ name: "ECDH", public: cle }) as unknown as SubtleCryptoDeriveKeyAlgorithm;
+
+
 const db = envTest.DB;
 const enc = new TextEncoder();
 
@@ -22,9 +26,9 @@ async function dechiffrer(corps: Uint8Array, client: CryptoKeyPair, auth: Uint8A
   const longueurCle = corps[20];
   const serveurPublic = corps.slice(21, 21 + longueurCle);
   const chiffre = corps.slice(21 + longueurCle);
-  const clientPublic = new Uint8Array(await crypto.subtle.exportKey("raw", client.publicKey));
+  const clientPublic = new Uint8Array((await crypto.subtle.exportKey("raw", client.publicKey)) as ArrayBuffer);
   const clePubServeur = await crypto.subtle.importKey("raw", serveurPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: clePubServeur }, client.privateKey, 256));
+  const secret = new Uint8Array(await crypto.subtle.deriveBits(ecdh(clePubServeur), client.privateKey, 256));
   const ikm = await hkdf(auth, secret, joindre(enc.encode("WebPush: info\0"), clientPublic, serveurPublic), 32);
   const cek = await hkdf(sel, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
   const nonce = await hkdf(sel, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
@@ -39,7 +43,7 @@ async function dechiffrer(corps: Uint8Array, client: CryptoKeyPair, auth: Uint8A
 async function clientNavigateur() {
   const paire = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
   const auth = crypto.getRandomValues(new Uint8Array(16));
-  return { paire, auth, cles: { p256dh: b64url(new Uint8Array(await crypto.subtle.exportKey("raw", paire.publicKey))), auth: b64url(auth) } };
+  return { paire, auth, cles: { p256dh: b64url(new Uint8Array((await crypto.subtle.exportKey("raw", paire.publicKey)) as ArrayBuffer)), auth: b64url(auth) } };
 }
 
 async function cleVapid() {
@@ -65,7 +69,7 @@ describe("jeton VAPID", () => {
     const charge = JSON.parse(new TextDecoder().decode(deB64url(p)));
     expect(charge).toEqual({ aud: "https://web.push.apple.com", exp: M.getTime() / 1000 + 12 * 3600, sub: "mailto:proprio@exemple.ca" });
     expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, v.publique, deB64url(s), enc.encode(`${h}.${p}`))).toBe(true);
-    expect(deB64url(clePubliqueVapid(v.jwk))).toEqual(new Uint8Array(await crypto.subtle.exportKey("raw", v.publique)));
+    expect(deB64url(clePubliqueVapid(v.jwk))).toEqual(new Uint8Array((await crypto.subtle.exportKey("raw", v.publique)) as ArrayBuffer));
   });
 });
 

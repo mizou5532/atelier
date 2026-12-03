@@ -1,6 +1,10 @@
 // Notifications web (Web Push) sans dépendance : jeton VAPID (RFC 8292) et chiffrement aes128gcm (RFC 8291), avec Web Crypto.
 import type { Env } from "./bd";
 
+/** Paramètre ECDH de deriveBits : les types Cloudflare l'appellent « $public », le moteur attend « public » (norme Web Crypto). */
+const ecdh = (cle: CryptoKey) => ({ name: "ECDH", public: cle }) as unknown as SubtleCryptoDeriveKeyAlgorithm;
+
+
 const enc = new TextEncoder();
 const FUSEAU = "America/Toronto";
 const TAILLE_ENREGISTREMENT = 4096;
@@ -30,7 +34,7 @@ export async function chiffrerCharge(texte: string, cleClient: { p256dh: string;
   const serveur = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
   const serveurPublic = new Uint8Array((await crypto.subtle.exportKey("raw", serveur.publicKey)) as ArrayBuffer);
   const clePubClient = await crypto.subtle.importKey("raw", clientPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: clePubClient }, serveur.privateKey, 256));
+  const secret = new Uint8Array(await crypto.subtle.deriveBits(ecdh(clePubClient), serveur.privateKey, 256));
   const ikm = await hkdf(auth, secret, joindre(enc.encode("WebPush: info\0"), clientPublic, serveurPublic), 32);
   const sel = crypto.getRandomValues(new Uint8Array(16));
   const cek = await hkdf(sel, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
