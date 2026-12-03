@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
     "deploy": "vite build && wrangler deploy",
-    "test:e2e": "vite build && node --test tests/e2e/*.spec.mjs"
+    "test:e2e": "vite build && node --test tests/e2e/*.spec.mjs",
+    "test:extension": "node --test tests/extension/logique.spec.mjs"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",
