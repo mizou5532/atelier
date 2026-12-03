@@ -146,5 +146,101 @@
     return false;
   }
 
-  racine.AtelierLogique = { versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
+
+  // --- Fenêtre de l'extension : anneaux et fraîcheur des lectures (mêmes règles que le calendrier thermique) ---
+
+  /** % utilisés d'une fenêtre d'Atelier : réinitialisée → 0, bloquée → 100, inconnue → null (affichée « — », jamais 0). */
+  function utilisePct(f) {
+    if (!f || typeof f !== "object") return null;
+    if (f.etat === "plein") return 0;
+    if (f.etat === "bloque") return 100;
+    return typeof f.reste === "number" && Number.isFinite(f.reste) ? Math.max(0, Math.min(100, Math.round(100 - f.reste))) : null;
+  }
+
+  /** Quand ça revient, en très court : « 4 h », « 29 min », « ven. ». */
+  function retourCourt(f) {
+    if (!f || !f.reinit || f.etat === "plein") return null;
+    const { relatif, jour } = f.reinit;
+    if (typeof relatif !== "string") return null;
+    return /jour/.test(relatif) ? String(jour || "") || null : relatif.replace(/^dans /, "");
+  }
+
+  /** Quand ça revient, en clair : « revient dans 3 h (à 17 h) », « revient dans 2 jours (ven. à 21 h) ». */
+  function retourLong(f) {
+    if (!f) return null;
+    if (f.etat === "plein") return "déjà réinitialisée";
+    if (!f.reinit || typeof f.reinit.relatif !== "string") return null;
+    const { relatif, heure, jour } = f.reinit;
+    if (relatif === "maintenant") return "revient maintenant";
+    return `revient ${relatif} (${/jour/.test(relatif) ? `${jour} ` : ""}à ${heure})`;
+  }
+
+  /** Les deux fenêtres des anneaux (5 h dehors, semaine dedans) et les autres limites du compte. */
+  function fenetresPrincipales(q) {
+    const toutes = q && Array.isArray(q.fenetres) ? q.fenetres : [];
+    const google = q && q.type === "google";
+    const nomCinq = google ? "Gemini · 5 h" : "session";
+    const nomSemaine = google ? "Gemini · semaine" : "semaine";
+    return {
+      cinq: toutes.find((f) => f.fenetre === nomCinq) || null,
+      semaine: toutes.find((f) => f.fenetre === nomSemaine) || null,
+      autres: toutes.filter((f) => f.fenetre !== nomCinq && f.fenetre !== nomSemaine),
+    };
+  }
+
+  const FRAIS_MIN = 180; // jusqu'à 3 h : à jour
+  const VIEUX_MIN = 24 * 60; // jusqu'à 24 h : un peu vieux; au-delà : plus à jour (Atelier dit « à confirmer »)
+
+  /** La lecture la plus récente parmi les fenêtres d'un compte, et ce qu'elle vaut encore. */
+  function fraicheur(fenetres, maintenant) {
+    let dernier = null;
+    for (const f of Array.isArray(fenetres) ? fenetres : []) {
+      const t = f && typeof f.majLe === "string" ? Date.parse(f.majLe) : NaN;
+      if (!Number.isNaN(t) && (dernier === null || t > dernier)) dernier = t;
+    }
+    if (dernier === null) return { niveau: "jamais", depuisMin: null, le: null };
+    const depuisMin = Math.max(0, Math.floor((maintenant - dernier) / 60_000));
+    return { niveau: depuisMin <= FRAIS_MIN ? "frais" : depuisMin <= VIEUX_MIN ? "vieux" : "perime", depuisMin, le: dernier };
+  }
+
+  /** « à l'instant », « il y a 12 min », « il y a 3 h 20 », « il y a 2 jours ». */
+  function depuisTexte(min) {
+    if (typeof min !== "number" || !Number.isFinite(min)) return "jamais";
+    if (min < 1) return "à l'instant";
+    if (min < 60) return `il y a ${Math.floor(min)} min`;
+    if (min < 24 * 60) {
+      const h = Math.floor(min / 60);
+      const m = Math.floor(min % 60);
+      return h < 10 && m >= 5 ? `il y a ${h} h ${String(m).padStart(2, "0")}` : `il y a ${h} h`;
+    }
+    const j = Math.floor(min / (24 * 60));
+    return `il y a ${j} jour${j > 1 ? "s" : ""}`;
+  }
+
+  /** « aujourd'hui à 14 h 05 », « hier à 22 h », « lun. 1 déc. à 9 h 30 » (fuseau de l'ordinateur, ou celui donné). */
+  function momentTexte(quand, maintenant, fuseau) {
+    const o = fuseau ? { timeZone: fuseau } : {};
+    const date = new Intl.DateTimeFormat("en-CA", { ...o, year: "numeric", month: "2-digit", day: "2-digit" });
+    const civil = (t) => { const [a, m, j] = date.format(new Date(t)).split("-").map(Number); return Date.UTC(a, m - 1, j) / 86_400_000; };
+    const [h, mi] = new Intl.DateTimeFormat("fr-CA", { ...o, hour: "numeric", minute: "2-digit", hourCycle: "h23" })
+      .format(new Date(quand)).split(/\D+/).filter(Boolean).map(Number);
+    const heure = mi ? `${h} h ${String(mi).padStart(2, "0")}` : `${h} h`;
+    const ecart = civil(maintenant) - civil(quand);
+    if (ecart === 0) return `aujourd'hui à ${heure}`;
+    if (ecart === 1) return `hier à ${heure}`;
+    const jour = new Intl.DateTimeFormat("fr-CA", { ...o, weekday: "short", day: "numeric", month: "short" }).format(new Date(quand));
+    return `${jour} à ${heure}`;
+  }
+
+  /** Une adresse qu'on peut ouvrir dans un onglet : https seulement (jamais javascript:, data:, chrome:…). */
+  function adresseSure(adresse) {
+    try {
+      const u = new URL(String(adresse));
+      return u.protocol === "https:" ? u.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  racine.AtelierLogique = { utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
 })(typeof globalThis !== "undefined" ? globalThis : self);

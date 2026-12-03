@@ -38,7 +38,7 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
       resetsDisponibles: (() => { const r = resets.find((x) => x.compte_id === v.compte.id); return r ? { nombre: r.nombre, prochaineFin: r.prochaine_fin } : null; })(),
       fenetres: v.fenetres.map(({ ligne, vue }: { ligne: Ligne; vue: VueQuota }) => ({
         fenetre: ligne.fenetre, reste: vue.reste, etat: vue.etat, reinit: vue.reinit, source: ligne.source,
-        origine: ligne.origine ?? (ligne.source === "main" ? "main" : "barre"), majRelatif: relatif(ligne.maj_le, maintenant),
+        origine: ligne.origine ?? (ligne.source === "main" ? "main" : "barre"), majRelatif: relatif(ligne.maj_le, maintenant), majLe: ligne.maj_le,
       })),
     };
   });

@@ -120,6 +120,9 @@ describe("entrée des lectures à l'écran", () => {
     expect(parNom("Claude 2")).toMatchObject({ etoile: "claude", plusLibre: true, courriel: "c2@exemple.ca", ouvrir: "https://claude.ai/code" });
     expect(parNom("Google 1")).toMatchObject({ etoile: "gemini", ouvrir: "https://antigravity.google.com/remote" });
     expect(parNom("Google 1").fenetres.find((f: any) => f.fenetre === "Gemini · semaine")).toMatchObject({ reste: 79, origine: "ecran" });
+    // L'heure exacte de la dernière lecture (pour voir dans l'extension si un compte n'est plus à jour).
+    const majLe = parNom("Google 1").fenetres[0].majLe;
+    expect(Date.now() - Date.parse(majLe)).toBeLessThan(60_000);
     expect(parNom("Claude 1")).toMatchObject({ etoile: null, plusLibre: false, courriel: null });
   });
 });

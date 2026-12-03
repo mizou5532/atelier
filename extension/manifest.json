@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Atelier – quotas",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Lit tes quotas Claude et Antigravity à l'écran, les envoie à ton Atelier, et ouvre le bon compte d'un clic.",
   "permissions": [
     "storage",
