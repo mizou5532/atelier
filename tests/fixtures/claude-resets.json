@@ -1,0 +1,12 @@
+{
+  "providers": {
+    "claude": {
+      "events": [
+        { "id": "2026-07-16-global", "date": "2026-07-16T18:00:00Z", "kind": "reset", "resetType": "regular", "scope": "all", "verification": "confirmed", "note": "We've reset 5-hour and weekly rate limits for all users.", "url": "https://x.com/ClaudeDevs/status/1" },
+        { "id": "2026-11-10-banked", "date": "2026-11-10T19:00:00Z", "kind": "reset", "resetType": "banked", "scope": ["Pro", "Max", "Ultra", "Team"], "verification": "confirmed", "note": "One free full reset, use it anytime before December 10 at 2:00PM PT.", "url": "https://x.com/ClaudeDevs/status/2" },
+        { "id": "2026-08-01-limits", "date": "2026-08-01T12:00:00Z", "kind": "limit_change", "note": "Weekly limits changed.", "url": "https://x.com/ClaudeDevs/status/3" },
+        { "id": "sans-date", "kind": "reset", "resetType": "regular", "note": "Pas de date", "url": "https://x.com/ClaudeDevs/status/4" }
+      ]
+    }
+  }
+}
