@@ -27,7 +27,8 @@ CREATE TABLE remontees (
   fenetre TEXT NOT NULL,
   avant_reste INTEGER NOT NULL,
   apres_reste INTEGER NOT NULL,
-  le TEXT NOT NULL
+  le TEXT NOT NULL,
+  traitee INTEGER NOT NULL DEFAULT 0
 );
 
 -- Veille des resets annoncés.

@@ -42,3 +42,10 @@ export function dans(iso: string, maintenant: Date): string {
   const jours = Math.round(heures / 24);
   return `dans ${jours} jour${jours > 1 ? "s" : ""}`;
 }
+
+const formatJourMois = new Intl.DateTimeFormat("fr-CA", { timeZone: FUSEAU, day: "numeric", month: "short" });
+
+/** « jeu. 10 déc. à 17 h » (heure de Montréal). */
+export function dateCourteMontreal(iso: string): string {
+  return `${jourMontreal(iso)} ${formatJourMois.format(new Date(iso))} à ${heureMontreal(iso)}`;
+}
