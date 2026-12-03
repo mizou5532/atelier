@@ -26,7 +26,7 @@ async function afficher() {
   if (entrees.length) {
     lectures.replaceChildren(...entrees.map(([cle, l]) => {
       const [type, courriel] = cle.split(":");
-      const resume = l.fenetres.map((f) => `${f.fenetre} ${f.reste} %`).join(" · ");
+      const resume = l.fenetres.map((f) => `${f.fenetre} ${100 - f.reste} % utilisés`).join(" · ");
       return texte(document.createElement("li"), `${type === "claude" ? "Claude" : "Google"} · ${courriel} — ${resume} (${ilYa(l.quand)})`);
     }));
   }

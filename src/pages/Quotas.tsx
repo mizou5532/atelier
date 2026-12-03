@@ -15,10 +15,10 @@ const NOMS: Record<string, string> = { session: "Session (5 h)", semaine: "Semai
 const FENETRES_GEMINI = FENETRES_GOOGLE.filter((f) => f.startsWith("Gemini"));
 
 function texteFenetre(f: QuotaVue["fenetres"][number]): string {
-  if (f.etat === "plein") return "réinitialisée, pleine";
+  if (f.etat === "plein") return "0 % utilisés · réinitialisée";
   if (f.etat === "bloque") return `bloqué${f.reinit ? ` · revient ${f.reinit.jour} ${f.reinit.heure}` : ""}`;
-  const reste = f.reste === null ? "—" : `reste ${f.reste} %`;
-  return `${reste}${f.reinit ? ` · ${f.reinit.jour} ${f.reinit.heure} (${f.reinit.relatif})` : ""}${f.etat === "a_confirmer" ? " · à confirmer" : ""}`;
+  const utilise = f.reste === null ? "—" : `${100 - f.reste} % utilisés`;
+  return `${utilise}${f.reinit ? ` · ${f.reinit.jour} ${f.reinit.heure} (${f.reinit.relatif})` : ""}${f.etat === "a_confirmer" ? " · à confirmer" : ""}`;
 }
 
 export function Quotas(_props: { id?: number }) {
@@ -54,8 +54,8 @@ export function Quotas(_props: { id?: number }) {
           {q.fenetres.map((f) => (
             <div key={f.fenetre} className="quota-ligne">
               <div className="quota-texte"><span>{NOMS[f.fenetre] ?? f.fenetre}</span><span>{texteFenetre(f)}</span></div>
-              <div className="barre" role="progressbar" aria-label={`${q.nom}, ${f.fenetre}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={f.reste ?? undefined}>
-                {f.reste !== null && <div className="barre-remplie" style={{ width: `${f.reste}%`, background: f.reste < 40 ? "#FB923C" : f.etat === "plein" || f.reste >= 70 ? "#10B981" : "#3B82F6" }} />}
+              <div className="barre" role="progressbar" aria-label={`${q.nom}, ${f.fenetre}, % utilisés`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={f.reste === null ? undefined : 100 - f.reste}>
+                {f.reste !== null && <div className="barre-remplie" style={{ width: `${100 - f.reste}%`, background: f.reste < 40 ? "#FB923C" : f.etat === "plein" || f.reste >= 70 ? "#10B981" : "#3B82F6" }} />}
               </div>
               <span className="discret">{ORIGINES[f.origine] ?? "automatique"} · {f.majRelatif}</span>
             </div>
@@ -103,19 +103,20 @@ export function Quotas(_props: { id?: number }) {
 
 function SaisieMain({ compteId, enregistrer }: { compteId: number; enregistrer: (c: { compteId: number; fenetre: string; reste: number | "bloque"; revientDansHeures: number }) => void }) {
   const [fenetre, setFenetre] = useState<string>(FENETRES_GEMINI[0]);
-  const [reste, setReste] = useState("");
+  const [utilise, setUtilise] = useState("");
   const [heures, setHeures] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   return (
     <form className="reglage-ligne" onSubmit={(e) => {
       e.preventDefault();
-      const lu = lireSaisieQuota(reste, heures);
-      if (!lu) { setErreur("Je n'ai pas compris. Exemples : « 60 » ou « bloqué », et « 3 h » ou « 2 jours »."); return; }
+      const lu = lireSaisieQuota(utilise, heures);
+      if (!lu) { setErreur("Je n'ai pas compris. Exemples : « 40 » ou « bloqué », et « 3 h » ou « 2 jours »."); return; }
       setErreur(null);
-      enregistrer({ compteId, fenetre, ...lu });
+      // On tape le % utilisé (comme dans Claude et Gemini); Atelier enregistre ce qui reste.
+      enregistrer({ compteId, fenetre, revientDansHeures: lu.revientDansHeures, reste: lu.reste === "bloque" ? "bloque" : 100 - lu.reste });
     }}>
       <label>Fenêtre<select value={fenetre} onChange={(e) => setFenetre(e.target.value)}>{FENETRES_GEMINI.map((n) => <option key={n} value={n}>{NOMS[n]}</option>)}</select></label>
-      <label>Il reste (%)<input value={reste} onChange={(e) => setReste(e.target.value)} required placeholder="60 ou bloqué" inputMode="numeric" /></label>
+      <label>Utilisé (%)<input value={utilise} onChange={(e) => setUtilise(e.target.value)} required placeholder="40 ou bloqué" inputMode="numeric" /></label>
       <label>Revient dans (heures)<input value={heures} onChange={(e) => setHeures(e.target.value)} required placeholder="3 h ou 2 jours" /></label>
       <div className="choix"><button type="submit">Enregistrer</button></div>
       {erreur && <p className="carte-note" role="alert">{erreur}</p>}
