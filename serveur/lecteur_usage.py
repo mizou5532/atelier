@@ -25,8 +25,16 @@ REINIT = re.compile(r"\bResets?\s+(.+)$", re.I)
 MOIS = {m: i + 1 for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])}
 
 
+DEPLACEMENTS = re.compile(r"\x1b\[\d*(?:;\d*)?[HfEBd]")
+ETIQUETTES = re.compile(r"(current\s+session|current\s+week\s*\(|account\s*:)", re.I)
+
+
 def nettoyer(texte: str) -> str:
-    texte = ANSI.sub("", texte or "").replace("\r", "\n")
+    # Un déplacement du curseur (ligne suivante, position) vaut un retour à la ligne; le reste des codes du terminal disparaît.
+    texte = DEPLACEMENTS.sub("\n", texte or "")
+    texte = ANSI.sub("", texte).replace("\r", "\n")
+    # Chaque libellé commence une nouvelle ligne (écran aplati sur une seule ligne).
+    texte = ETIQUETTES.sub(lambda m: "\n" + m.group(0), texte)
     return "\n".join(CADRES.sub(" ", ligne).strip() for ligne in texte.split("\n"))
 
 
@@ -105,7 +113,14 @@ def _texte_reinit(ligne: str) -> str | None:
 
 def lire_ecran(texte: str, maintenant: datetime) -> dict | None:
     """Écran de /usage → { courriel, fenetres: [{ fenetre, reste, reinit_le }] }, ou None si rien d'utile."""
-    lignes = [l for l in nettoyer(texte).split("\n") if l]
+    propre = nettoyer(texte)
+    # Claude Code redessine l'écran : on lit le dernier affichage complet (à partir du dernier « Current session »).
+    debuts = [m.start() for m in re.finditer(r"current\s+session", propre, re.I)]
+    for debut in reversed(debuts):
+        if POURCENT.search(propre[debut:]):
+            propre = propre[debut:] + "\n" + "\n".join(l for l in propre[:debut].split("\n") if re.match(r"account\s*:", l.strip(), re.I))
+            break
+    lignes = [l for l in propre.split("\n") if l]
     fenetres: list[dict] = []
     courante: dict | None = None
     courriel = None

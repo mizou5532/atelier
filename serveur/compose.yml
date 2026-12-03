@@ -1,0 +1,16 @@
+services:
+  lecteur:
+    build: .
+    image: atelier-quotas
+    container_name: atelier-quotas
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      COMPTES: claude1,claude2
+      INTERVALLE_MINUTES: "15"
+    volumes:
+      - ./donnees:/donnees
+    mem_limit: 768m
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }

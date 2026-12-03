@@ -9,7 +9,8 @@
     "test": "vitest run",
     "deploy": "vite build && wrangler deploy",
     "test:e2e": "vite build && node --test tests/e2e/*.spec.mjs",
-    "test:extension": "node --test tests/extension/logique.spec.mjs"
+    "test:extension": "node --test tests/extension/logique.spec.mjs",
+    "test:serveur": "cd serveur && python3 -m unittest -q"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",

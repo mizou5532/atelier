@@ -30,7 +30,7 @@ jobs:
         run: test -n "$CLOUDFLARE_API_TOKEN" || { echo "Secret CLOUDFLARE_API_TOKEN manquant"; exit 1; }
       - run: npm ci
       - name: Tests et vérification des types
-        run: npm test && npm run test:extension && npm run typecheck
+        run: npm test && npm run test:extension && npm run test:serveur && npm run typecheck
       - name: Signet Time Travel avant les migrations (retour en arrière possible 30 jours)
         run: npx wrangler d1 time-travel info atelier
       - name: Migrations de la base
