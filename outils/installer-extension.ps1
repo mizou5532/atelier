@@ -1,9 +1,10 @@
 # Atelier – quotas : installe l'extension Chrome dans un dossier fixe et la garde à jour toute seule (Windows).
 # Installation, une seule fois, dans PowerShell :
 #   irm https://raw.githubusercontent.com/mizou5532/atelier/main/outils/installer-extension.ps1 | iex
-# Ensuite, une tâche planifiée relance ce script avec -MiseAJour toutes les 30 minutes,
+# Ensuite, une tâche planifiée relance ce script avec -MiseAJour toutes les 10 minutes et à l'ouverture de session,
 # et l'extension se recharge d'elle-même quand une nouvelle version est arrivée dans le dossier.
-param([switch]$MiseAJour)
+# Pas de bloc « param » : il échoue quand le script est collé avec « | iex ». L'option arrive dans $args.
+$MiseAJour = $args -contains '-MiseAJour'
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -42,10 +43,11 @@ function Mettre-AJour {
 }
 
 if ($MiseAJour) {
-  try { Mettre-AJour | Out-Null } catch { } # silencieux : on réessaie dans 30 minutes
+  try { Mettre-AJour | Out-Null } catch { } # silencieux : on réessaie dans 10 minutes
   return
 }
 
+$ErrorActionPreference = 'Stop'
 Write-Host ''
 Write-Host 'Installation de l''extension Atelier – quotas…'
 $version = Mettre-AJour
@@ -53,10 +55,13 @@ Write-Host "  Version $version copiée dans $Dossier"
 
 Invoke-WebRequest -Uri $CeScript -OutFile $Script -UseBasicParsing
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Script`" -MiseAJour"
-$declencheur = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30)
+$declencheur = @(
+  (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)),
+  (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME)
+)
 $reglages = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskName $Tache -Action $action -Trigger $declencheur -Settings $reglages -Description 'Garde l''extension Chrome Atelier – quotas à jour.' -Force | Out-Null
-Write-Host '  Mises à jour automatiques activées (toutes les 30 minutes).'
+Write-Host '  Mises à jour automatiques activées (toutes les 10 minutes et à chaque ouverture de session).'
 
 Set-Clipboard -Value $Dossier
 Write-Host ''

@@ -12,7 +12,7 @@ export function ReglageExtension() {
         <li>Colle cette ligne, puis Entrée : <code>{commande}</code> <button type="button" className="bouton-doux" onClick={() => navigator.clipboard?.writeText(commande)}>Copier</button></li>
         <li>Chrome s'ouvre sur <code>chrome://extensions</code> : retire l'ancienne « Atelier – quotas », active « Mode développeur », clique « Charger l'extension non empaquetée » et colle le chemin (déjà copié).</li>
       </ol>
-      <p className="discret">C'est tout : ensuite, chaque nouvelle version s'installe toute seule (vérification toutes les 30 minutes), et la fenêtre de l'extension a un bouton « Mettre à jour maintenant ».</p>
+      <p className="discret">C'est tout : ensuite, chaque nouvelle version s'installe toute seule (vérification toutes les 10 minutes), et la fenêtre de l'extension a un bouton « Mettre à jour maintenant ».</p>
       <p><strong>Sur Mac (avec mises à jour automatiques) :</strong></p>
       <ol className="etapes">
         <li>Ouvre le Terminal (Cmd+Espace, tape « Terminal », Entrée).</li>
