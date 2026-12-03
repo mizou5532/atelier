@@ -70,7 +70,7 @@ export function Etagere({ cartes }: { cartes: CarteVue[] }) {
           )}
           {etape && <div className="e-etape"><small>{etape.titre}</small><p>{etape.texte}</p></div>}
           <div className="e-boutons">
-            {carte.site && <a className="e-bouton fort" href={carte.site} target="_blank" rel="noreferrer">Ouvrir l'appli</a>}
+            {carte.site && !carte.siteMort && <a className="e-bouton fort" href={carte.site} target="_blank" rel="noreferrer">Ouvrir l'appli</a>}
             <LienInterne vers={`/projet/${carte.id}`} className="e-bouton">Fiche du projet</LienInterne>
             {github && <a className="e-bouton" href={github.url} target="_blank" rel="noreferrer">GitHub</a>}
           </div>

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { ChoixTheme } from "../composants/ChoixTheme";
+import { ChoixAffichage, OrdreProjets } from "../composants/ChoixAffichage";
+import type { CarteVue } from "../../shared/types";
 import { ReglageNotifications } from "../composants/Notifications";
 import { ReglageExtension, ReglageServeur } from "../composants/Installation";
 import { changerPreferences, usePreferences } from "../preferences";
@@ -34,6 +36,8 @@ export function Reglages(_props: { id?: number }) {
   const p = usePreferences();
   const [r, setR] = useState<R | null>(null);
   const [seuil, setSeuil] = useState("30");
+  const [enCours, setEnCours] = useState<CarteVue[] | null>(null);
+  useEffect(() => { api.accueil().then((a) => setEnCours(a.enCours)).catch(() => setEnCours([])); }, []);
   const charger = useCallback(async () => { const v = (await api.reglages()) as R; setR(v); if (v?.seuilEndormiJours) setSeuil(String(v.seuilEndormiJours)); }, []);
   useEffect(() => { charger(); }, [charger]);
   const agir = async (a: () => Promise<unknown>) => { await a(); await charger(); };
@@ -51,8 +55,8 @@ export function Reglages(_props: { id?: number }) {
       <ReglageServeur />
 
       <section className="carte">
-        <h2>Disposition</h2>
-        <p className="discret">Comment tes projets en cours sont présentés sur l'accueil. Tu peux changer quand tu veux.</p>
+        <h2>Disposition et grille</h2>
+        <p className="discret">Comment tes projets en cours sont présentés sur l'accueil. Tout change tout de suite; le bouton « Affichage » de l'accueil donne les mêmes choix en direct.</p>
         <div className="dispositions" role="group" aria-label="Disposition de l'accueil">
           {DISPOSITIONS.map((d) => (
             <button key={d} aria-pressed={p.disposition === d} className={p.disposition === d ? "disposition choisie" : "disposition"} onClick={() => changerPreferences({ disposition: d })}>
@@ -62,6 +66,13 @@ export function Reglages(_props: { id?: number }) {
             </button>
           ))}
         </div>
+        <ChoixAffichage complet sansDisposition />
+      </section>
+
+      <section className="carte">
+        <h2>Ordre des projets</h2>
+        <p className="discret">★ épingle un projet en tête de l'accueil. Les flèches le montent ou le descendent (l'ordre passe alors à « Mon ordre »).</p>
+        {enCours ? <OrdreProjets cartes={enCours} /> : <p className="discret">Chargement…</p>}
       </section>
 
       <section className="carte">
@@ -80,11 +91,6 @@ export function Reglages(_props: { id?: number }) {
           <label>Espacement
             <select value={p.densite} onChange={(e) => changerPreferences({ densite: e.target.value })}>
               <option value="aeree">Aéré</option><option value="compacte">Compact</option>
-            </select>
-          </label>
-          <label>Cartes par ligne
-            <select value={p.colonnes} onChange={(e) => changerPreferences({ colonnes: Number(e.target.value) })}>
-              <option value={2}>2</option><option value={3}>3</option><option value={4}>4</option>
             </select>
           </label>
         </div>

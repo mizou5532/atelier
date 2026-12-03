@@ -242,7 +242,6 @@ a { color: var(--accent); }
 .v-photo .apercu { transition: transform 0.35s ease; }
 .v-carte:hover .v-photo img { transform: scale(1.015); transition: transform 0.35s ease; }
 .v-tete { display: flex; align-items: flex-start; gap: 12px; padding: 0 18px; position: relative; }
-.v-tete .v-logo { margin-top: -28px; }
 .v-logo { box-shadow: 0 0 0 4px var(--fond), 0 6px 14px -4px rgba(0, 0, 0, 0.3); }
 .v-nom { margin: 0; padding-top: 8px; font-size: 18px; font-weight: 750; line-height: 1.2; letter-spacing: -0.01em; color: var(--encre); overflow-wrap: anywhere; }
 .v-texte { margin: 8px 18px 0; font-size: 14px; color: var(--gris); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -338,6 +337,76 @@ a { color: var(--accent); }
 .photo-site-texte { display: flex; flex-direction: column; gap: 10px; }
 .photo-site-adresse { font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .photo-site { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Personnalisation de l'accueil ---------- */
+/* Grille : au plus --colonnes-max par rangée, jamais plus étroite que --carte-plancher (ni que l'écran). */
+.grille, .vitrine {
+  grid-template-columns: repeat(auto-fill, minmax(max(min(var(--carte-plancher, 300px), 100%), calc((100% - (var(--colonnes-max, 99) - 1) * var(--ecart, 24px)) / var(--colonnes-max, 99))), 1fr));
+  gap: var(--ecart, 24px);
+}
+[data-largeur="normale"] .page-accueil { max-width: 1440px; }
+[data-largeur="large"] .page-accueil { max-width: 1920px; padding-left: 48px; padding-right: 48px; }
+[data-largeur="pleine"] .page-accueil { max-width: none; padding-left: 28px; padding-right: 28px; }
+@media (max-width: 720px) { .page-accueil { padding-left: 16px !important; padding-right: 16px !important; } }
+
+/* Tailles des cartes */
+[data-taille="mini"] .v-carte { border-radius: 16px; }
+[data-taille="mini"] .v-photo { padding: 6px 6px 0; }
+[data-taille="mini"] .v-tete { padding: 0 12px; gap: 8px; }
+[data-taille="mini"] .v-nom { font-size: 14.5px; padding-top: 6px; }
+[data-taille="mini"] .v-pied { padding: 10px 12px 12px; font-size: 12px; }
+[data-taille="mini"] .v-ouvrir { width: 32px; height: 32px; top: 12px; right: 12px; }
+[data-taille="mini"] .carte { padding: 14px; gap: 10px; border-radius: 16px; }
+[data-taille="petite"] .v-nom { font-size: 16px; }
+[data-taille="petite"] .carte { padding: 18px; gap: 12px; }
+[data-taille="grande"] .v-nom { font-size: 21px; }
+[data-taille="grande"] .v-texte { font-size: 15px; }
+[data-taille="geante"] .v-nom { font-size: 24px; }
+[data-taille="geante"] .v-texte { font-size: 16px; -webkit-line-clamp: 3; }
+[data-taille="geante"] .v-tete, [data-taille="geante"] .v-pied { padding-left: 22px; padding-right: 22px; }
+[data-taille="geante"] .v-texte { margin-left: 22px; margin-right: 22px; }
+
+/* Format et cadrage des images (l'écran de l'Étagère garde la forme d'un ordinateur) */
+.apercu { aspect-ratio: var(--ratio, 16 / 10); }
+.e-ecran .apercu, .photo-site .apercu { aspect-ratio: 16 / 10; }
+[data-cadrage="entiere"] .apercu img { object-fit: contain; }
+.apercu-marque { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(17, 17, 24, 0.72); color: #FFFFFF; font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; }
+.e-mini .apercu-marque { display: none; }
+
+/* Étagère : taille des vignettes */
+.e-etagere { grid-template-columns: repeat(auto-fill, minmax(var(--vignette, 140px), 1fr)); }
+@media (max-width: 900px) { .e-vignette { flex-basis: var(--vignette, 118px) !important; } }
+
+/* Groupes et ordre */
+.groupe-projets { display: flex; flex-direction: column; gap: 14px; }
+.groupe-titre { margin: 0; font-size: 16px; font-weight: 750; color: var(--encre); display: flex; gap: 8px; align-items: baseline; }
+.groupe-titre span { color: var(--gris); font-weight: 600; font-size: 14px; }
+.ordre-projets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-width: 680px; }
+.ordre-projets li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; background: var(--fond-doux); }
+.ordre-projets li.epingle { box-shadow: inset 3px 0 0 #F59E0B; }
+.ordre-nom { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ordre-projets button.mini { width: 40px; height: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--trait); background: var(--fond); font-size: 16px; display: grid; place-items: center; padding: 0; }
+.ordre-projets button.mini.choisi { background: #F59E0B; border-color: #F59E0B; color: #FFFFFF; }
+.ordre-projets button:disabled { opacity: 0.35; cursor: default; }
+
+/* Réglages d'affichage (Réglages et panneau « Affichage ») */
+.choix-affichage { display: flex; flex-direction: column; gap: 18px; }
+.reglage-groupe { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.reglage-titre { margin: 0; font-size: 13px; font-weight: 700; color: var(--gris); }
+.reglage-aide { font-size: 12.5px; }
+.segments { display: flex; flex-wrap: wrap; gap: 6px; }
+.segments button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--trait); background: var(--fond-doux); color: var(--encre); font-size: 14px; font-weight: 600; }
+.segments button:hover { border-color: var(--gris-clair); }
+.segments button.choisi { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+.panneau-affichage { border: 1px solid var(--trait); border-radius: 22px; padding: 20px 22px; background: var(--fond); box-shadow: 0 18px 40px -28px rgba(0, 0, 0, 0.45); animation: apparait 0.2s ease-out; }
+.panneau-affichage .choix-affichage { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 18px 32px; align-items: start; }
+.panneau-affichage .interrupteur { align-self: end; }
+.panneau-affichage-tete { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
+.panneau-affichage-tete h2 { margin: 0; color: var(--encre); font-size: 18px; }
+.panneau-affichage-tete .bouton-doux { margin-left: auto; }
+.v-pied .etat { white-space: normal; max-width: 100%; }
+[data-taille="mini"] .apercu-legende { display: none; }
+[data-taille="mini"] .apercu-affiche .apercu-logo, .e-mini .apercu-affiche .apercu-logo { width: 30% !important; }
 .resets { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
 .reset { background: var(--fond-doux); color: var(--encre); border: 1px solid var(--trait); border-left: 4px solid var(--gris-clair); border-radius: 14px; padding: 10px 14px; }
 .reset-a_reclamer { border-left-color: #F59E0B; }

@@ -2,11 +2,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Contexte } from "../index";
 import { STATUTS } from "../../shared/types";
-import { construireAccueil, construireActivite, construireDetail, construireJour } from "../vue";
+import { construireAccueil, construireActivite, construireDetail, construireJour, imageChoisie } from "../vue";
+import type { ProjetBrut } from "../bd";
 import { fusionnerPreferences, schemaPreferences } from "../../shared/historique";
 import { construireQuotas } from "./quotas";
 import { corps, invalide } from "./outils";
-import { noterPhoto, photographeNavigateur, type Photo } from "../apercu";
+import { cleAcces, noterPhoto, photographeNavigateur, type Photo } from "../apercu";
 
 export const PALETTE = ["violet", "orange", "vert", "bleu", "rose", "ambre"];
 const urlHttp = z.string().url().refine((u) => /^https?:\/\//i.test(u), "http(s) seulement");
@@ -39,7 +40,7 @@ routesProjets.patch("/preferences", async (c) => {
   if (!b) return invalide(c);
   const r = await c.env.DB.prepare("SELECT valeur FROM reglages WHERE cle = 'preferences'").first<{ valeur: string }>();
   const avant = JSON.parse(r?.valeur ?? "{}");
-  const apres = { ...avant, ...b, sections: { ...(avant.sections ?? {}), ...(b.sections ?? {}) }, carte: { ...(avant.carte ?? {}), ...(b.carte ?? {}) } };
+  const apres = { ...avant, ...b, sections: { ...(avant.sections ?? {}), ...(b.sections ?? {}) }, carte: { ...(avant.carte ?? {}), ...(b.carte ?? {}) }, vitrine: { ...(avant.vitrine ?? {}), ...(b.vitrine ?? {}) } };
   await c.env.DB.prepare("INSERT INTO reglages (cle, valeur) VALUES ('preferences', ?) ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur").bind(JSON.stringify(apres)).run();
   return c.json(fusionnerPreferences(apres));
 });
@@ -118,16 +119,50 @@ routesProjets.get("/projets/:id/logo", async (c) => {
   });
 });
 
-/** La photo du site du projet (prise par Atelier). */
+/** L'image du projet : la tienne, sinon la photo du site, une capture du dépôt ou l'illustration de l'IA. */
 routesProjets.get("/projets/:id/apercu", async (c) => {
-  const r = await c.env.DB.prepare("SELECT apercu FROM projets WHERE id = ?").bind(Number(c.req.param("id"))).first<{ apercu: string | null }>();
-  const m = r?.apercu?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/i);
+  const p = await c.env.DB.prepare("SELECT image_main, image_main_maj, apercu, apercu_maj, image_depot, image_depot_maj, illustration, illustration_maj FROM projets WHERE id = ?")
+    .bind(Number(c.req.param("id"))).first<ProjetBrut>();
+  const image = p ? imageChoisie(p) : null;
+  const m = image?.donnees.match(/^data:(image\/(?:jpeg|png|webp|gif|svg\+xml));base64,(.+)$/i);
   if (!m) return c.body(null, 404);
   const octets = Uint8Array.from(atob(m[2]), (x) => x.charCodeAt(0));
   return c.body(octets, 200, {
     "content-type": m[1], "cache-control": "private, max-age=31536000, immutable",
-    "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff",
   });
+});
+
+const TAILLE_MAX_IMAGE_MAIN = 1_400_000;
+
+/** Signature des formats d'image acceptés (on ne se fie pas au nom annoncé). */
+function formatReel(o: Uint8Array): string | null {
+  if (o[0] === 0xff && o[1] === 0xd8 && o[2] === 0xff) return "image/jpeg";
+  if (o[0] === 0x89 && o[1] === 0x50 && o[2] === 0x4e && o[3] === 0x47) return "image/png";
+  if (o[0] === 0x52 && o[1] === 0x49 && o[2] === 0x46 && o[3] === 0x46 && o[8] === 0x57 && o[9] === 0x45 && o[10] === 0x42 && o[11] === 0x50) return "image/webp";
+  return null;
+}
+
+/** Ton image pour ce projet (une capture envoyée depuis le téléphone ou l'ordinateur). Elle passe avant toutes les autres. */
+routesProjets.put("/projets/:id/image", async (c) => {
+  const b = await corps(c, z.object({ image: z.string().max(2_000_000) }));
+  if (!b) return invalide(c);
+  const m = b.image.match(/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return c.json({ message: "Envoie une image JPEG, PNG ou WebP." }, 400);
+  let octets: Uint8Array;
+  try { octets = Uint8Array.from(atob(m[1]), (x) => x.charCodeAt(0)); } catch { return c.json({ message: "Image illisible." }, 400); }
+  const type = formatReel(octets);
+  if (!type) return c.json({ message: "Ce fichier n'est pas une image JPEG, PNG ou WebP." }, 400);
+  if (octets.byteLength > TAILLE_MAX_IMAGE_MAIN) return c.json({ message: "Image trop lourde (1,4 Mo au plus)." }, 413);
+  const r = await c.env.DB.prepare("UPDATE projets SET image_main = ?, image_main_maj = ? WHERE id = ?")
+    .bind(`data:${type};base64,${m[1]}`, new Date().toISOString(), Number(c.req.param("id"))).run();
+  return r.meta.changes ? c.body(null, 204) : c.json({ message: "Projet introuvable." }, 404);
+});
+
+/** Retirer ton image : Atelier reprend la photo du site, la capture du dépôt ou l'illustration. */
+routesProjets.delete("/projets/:id/image", async (c) => {
+  const r = await c.env.DB.prepare("UPDATE projets SET image_main = NULL, image_main_maj = NULL WHERE id = ?").bind(Number(c.req.param("id"))).run();
+  return r.meta.changes ? c.body(null, 204) : c.json({ message: "Projet introuvable." }, 404);
 });
 
 /** Reprendre la photo du site tout de suite. */
@@ -138,7 +173,7 @@ routesProjets.post("/projets/:id/apercu", async (c) => {
   if (!d.site) return c.json({ message: "Ce projet n'a pas de site à photographier." }, 409);
   if (!c.env.NAVIGATEUR || c.env.SANS_NAVIGATEUR) return c.json({ message: "Le navigateur de Cloudflare n'est pas branché sur Atelier." }, 503);
   let photo: Photo;
-  try { photo = await photographeNavigateur(c.env.NAVIGATEUR)(d.site); } catch (e) { console.error("Photo du site impossible", e); photo = { etat: "echec" }; }
+  try { photo = await photographeNavigateur(c.env.NAVIGATEUR, cleAcces(c.env))(d.site); } catch (e) { console.error("Photo du site impossible", e); photo = { etat: "echec" }; }
   await noterPhoto(c.env.DB, id, d.site, photo, new Date());
   return c.json({ etat: photo.etat });
 });

@@ -37,6 +37,10 @@ export type CarteVue = {
   logo: string | null;
   /** Photo de la page d'accueil du site (prise par Atelier), ou null. */
   apercu: string | null;
+  /** D'où vient l'image : la tienne, la photo du site, une capture du dépôt ou une illustration de l'IA. */
+  apercuSource: "main" | "site" | "depot" | "ia" | null;
+  /** Le site répond « page introuvable » (404) : l'adresse est sans doute périmée. */
+  siteMort: boolean;
   /** Résultat du dernier essai de photo : « cadenas » = site protégé, impossible à photographier. */
   apercuEtat: "ok" | "cadenas" | "echec" | null;
   /** Adresse du site en ligne, ou null. */
@@ -64,6 +68,7 @@ export type DetailVue = CarteVue & {
   jalonsEtat: "aucun" | "propose" | "valide";
   logoSource: "projet" | "site" | "ia" | "retire" | null;
   apercuQuand: string | null;
+  imageDepotChemin: string | null;
   jalons: { id: number; titre: string; fait: boolean; cochePar: "ia" | "main" | null }[];
 };
 

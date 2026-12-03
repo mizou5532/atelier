@@ -42,6 +42,17 @@ export function liensSansDoublon(liens: { nom: string; url: string }[]): { nom: 
   return garde;
 }
 
+export type SourceImage = "main" | "site" | "depot" | "ia";
+
+/** L'image à montrer, dans l'ordre : la tienne, la photo du site, une capture du dépôt, l'illustration de l'IA. */
+export function imageChoisie(p: ProjetBrut): { source: SourceImage; donnees: string; maj: string } | null {
+  if (p.image_main) return { source: "main", donnees: p.image_main, maj: p.image_main_maj ?? "1" };
+  if (p.apercu) return { source: "site", donnees: p.apercu, maj: p.apercu_maj ?? "1" };
+  if (p.image_depot) return { source: "depot", donnees: p.image_depot, maj: p.image_depot_maj ?? "1" };
+  if (p.illustration) return { source: "ia", donnees: p.illustration, maj: p.illustration_maj ?? "1" };
+  return null;
+}
+
 export type JalonBrut = { id: number; projet_id: number; titre: string; fait: number; coche_par: "ia" | "main" | null };
 
 export type HistoBrut = { projet_id: number; jour: string; avancement: number };
@@ -71,8 +82,15 @@ export function construireCarte(p: ProjetBrut, depots: DepotBrut[], liens: { nom
     enTravail: Boolean(fiche?.enCours), ficheAVerifier: principal?.fiche_etat === "a_verifier", estimeParIA: Boolean(resume) && pctJalons === undefined, jalonsAValider: p.jalons_etat === "propose",
     icone: p.icone ?? null,
     logo: p.logo ? `/api/projets/${p.id}/logo?v=${p.logo_maj ?? "1"}` : null,
-    apercu: p.apercu ? `/api/projets/${p.id}/apercu?v=${encodeURIComponent(p.apercu_maj ?? "1")}` : null,
+    ...(() => {
+      const image = imageChoisie(p);
+      return {
+        apercu: image ? `/api/projets/${p.id}/apercu?v=${encodeURIComponent(`${image.source}-${image.maj}`)}` : null,
+        apercuSource: image?.source ?? null,
+      };
+    })(),
     apercuEtat: p.apercu_etat ?? null,
+    siteMort: Boolean(site && p.apercu_site === site && (p.apercu_http === 404 || p.apercu_http === 410)),
     site, description,
     historique: histo.filter((h) => h.jour >= new Date(maintenant.getTime() - 30 * 86_400_000).toISOString().slice(0, 10)).map((h) => ({ jour: h.jour, avancement: h.avancement })),
     deltaSemaine: (() => {
@@ -144,6 +162,7 @@ export async function construireDetail(db: D1Database, id: number, maintenant: D
     jalonsEtat: p.jalons_etat ?? "aucun",
     logoSource: p.logo_source ?? null,
     apercuQuand: p.apercu_maj ? relatif(p.apercu_maj, maintenant) : null,
+    imageDepotChemin: p.image_depot_chemin ?? null,
     jalons: siensJalons.map((j) => ({ id: j.id, titre: j.titre, fait: !!j.fait, cochePar: j.coche_par })),
   };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DetailVue, Statut } from "../../shared/types";
 import { api } from "../api";
 import { Barre, Pastille } from "../composants/CarteProjet";
@@ -42,7 +42,7 @@ export function Projet({ id }: { id?: number }) {
         </div>
       </header>
 
-      {(d.site || d.apercu) && <PhotoDuSite d={d} recharger={charger} />}
+      <ImageDuProjet d={d} recharger={charger} />
 
       {d.ficheAVerifier && <p className="bandeau">Fiche à vérifier : le fichier ETAT.md de ce projet est illisible ou incomplet. Les dernières bonnes valeurs restent affichées.</p>}
 
@@ -210,34 +210,107 @@ function Jalons({ d: brut, agir }: { d: DetailVue; agir: (a: () => Promise<unkno
 
 const ETATS_PHOTO: Record<"ok" | "cadenas" | "echec", string> = {
   ok: "Photo reprise.",
-  cadenas: "Le site est fermé par un cadenas (connexion demandée) : Atelier ne peut pas le photographier.",
+  cadenas: "Le site est fermé par un cadenas (connexion demandée) : Atelier ne peut pas le photographier sans le jeton du photographe.",
   echec: "Le site n'a pas répondu à temps. Réessaie dans un moment.",
 };
 
-/** La photo du site, prise par Atelier, avec un bouton pour la reprendre tout de suite. */
-function PhotoDuSite({ d, recharger }: { d: DetailVue; recharger: () => Promise<void> }) {
-  const [attente, setAttente] = useState(false);
+const SOURCES: Record<"main" | "site" | "depot" | "ia", string> = {
+  main: "Ton image",
+  site: "Photo du site, prise par Atelier",
+  depot: "Capture trouvée dans le dépôt",
+  ia: "Illustration dessinée par l'IA (pas une vraie capture)",
+};
+
+const COTE_MAX = 1600;
+const POIDS_MAX = 1_300_000;
+
+/** Réduit une image (fichier ou capture collée) à 1600 px au plus et la convertit en JPEG léger. */
+export async function preparerImage(fichier: Blob): Promise<string> {
+  const bitmap = await createImageBitmap(fichier);
+  const echelle = Math.min(1, COTE_MAX / Math.max(bitmap.width, bitmap.height));
+  const toile = document.createElement("canvas");
+  toile.width = Math.max(1, Math.round(bitmap.width * echelle));
+  toile.height = Math.max(1, Math.round(bitmap.height * echelle));
+  const ctx = toile.getContext("2d")!;
+  ctx.fillStyle = "#FFFFFF"; // un PNG transparent garde un fond blanc
+  ctx.fillRect(0, 0, toile.width, toile.height);
+  ctx.drawImage(bitmap, 0, 0, toile.width, toile.height);
+  for (const qualite of [0.86, 0.72, 0.58, 0.45]) {
+    const url = toile.toDataURL("image/jpeg", qualite);
+    if (url.length * 0.75 <= POIDS_MAX) return url;
+  }
+  throw new Error("trop lourde");
+}
+
+/** L'image du projet : la tienne, la photo du site, une capture du dépôt ou une illustration. Tu peux envoyer la tienne. */
+function ImageDuProjet({ d, recharger }: { d: DetailVue; recharger: () => Promise<void> }) {
+  const [attente, setAttente] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const champ = useRef<HTMLInputElement>(null);
+
+  const envoyer = useCallback(async (fichier: Blob) => {
+    if (!fichier.type.startsWith("image/")) { setMessage("Ce fichier n'est pas une image."); return; }
+    setAttente("Envoi de l'image…"); setMessage(null);
+    try {
+      await api.envoyerImage(d.id, await preparerImage(fichier));
+      setMessage("Image enregistrée. Elle remplace les autres partout dans Atelier.");
+      await recharger();
+    } catch { setMessage("L'image n'a pas pu être enregistrée. Essaie une autre image (JPEG, PNG ou WebP)."); }
+    setAttente(null);
+  }, [d.id, recharger]);
+
+  // Coller une capture (Ctrl+V / Cmd+V) n'importe où sur la fiche.
+  useEffect(() => {
+    const coller = (e: ClipboardEvent) => {
+      const image = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"))?.getAsFile();
+      if (image) { e.preventDefault(); envoyer(image); }
+    };
+    addEventListener("paste", coller);
+    return () => removeEventListener("paste", coller);
+  }, [envoyer]);
+
   const reprendre = async () => {
-    setAttente(true); setMessage(null);
+    setAttente("Photo en cours…"); setMessage(null);
     try { const r = await api.reprendrePhoto(d.id); setMessage(ETATS_PHOTO[r.etat]); await recharger(); }
     catch { setMessage("La photo n'a pas pu être prise. Réessaie dans un moment."); }
-    setAttente(false);
+    setAttente(null);
   };
-  const etat = d.apercuEtat === "cadenas" ? ETATS_PHOTO.cadenas
-    : d.apercu ? `Photo prise ${d.apercuQuand ?? ""}`.trim() + (d.apercuEtat === "echec" ? " · le dernier essai a échoué" : "")
-    : "Atelier prend la photo au prochain passage (toutes les 15 minutes).";
+  const retirer = async () => {
+    setAttente("Retrait…"); setMessage(null);
+    try { await api.retirerImage(d.id); setMessage("Ton image est retirée."); await recharger(); } catch { setMessage("Ça n'a pas marché. Réessaie."); }
+    setAttente(null);
+  };
+
+  const origine = d.apercuSource ? SOURCES[d.apercuSource] : "Pas encore d'image";
+  const detail = d.apercuSource === "site" && d.apercuQuand ? ` (${d.apercuQuand})`
+    : d.apercuSource === "depot" && d.imageDepotChemin ? ` : ${d.imageDepotChemin}` : "";
+  const etatSite = !d.site ? null
+    : d.siteMort ? "Le site répond « page introuvable » (404) : l'adresse inscrite sur GitHub est sans doute périmée."
+    : d.apercuEtat === "cadenas" ? ETATS_PHOTO.cadenas
+    : d.apercuEtat === "echec" ? "Le dernier essai de photo du site a échoué."
+    : null;
+
   return (
-    <section className="carte photo-site">
-      <div className="photo-site-image">
-        {d.site ? <a href={d.site} target="_blank" rel="noreferrer" aria-label={`Ouvrir le site de ${d.nom}`}><Apercu carte={d} /></a> : <Apercu carte={d} />}
+    <section className="carte photo-site" aria-label="Image du projet">
+      <div className="photo-site-image"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) envoyer(f); }}>
+        {d.site && !d.siteMort ? <a href={d.site} target="_blank" rel="noreferrer" aria-label={`Ouvrir le site de ${d.nom}`}><Apercu carte={d} /></a> : <Apercu carte={d} />}
       </div>
       <div className="photo-site-texte">
-        <h2>Le site</h2>
+        <h2>Image du projet</h2>
+        <p><strong>{origine}</strong>{detail}</p>
         {d.site && <a className="photo-site-adresse" href={d.site} target="_blank" rel="noreferrer">{d.site.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a>}
-        <p className="discret">{etat}</p>
+        {etatSite && <p className="discret">{etatSite}</p>}
+        <p className="discret">Envoie ta propre capture : choisis un fichier, glisse-le sur l'image, ou colle-le ici (Ctrl+V). Elle passe avant toutes les autres.</p>
         {message && <p role="status" className="fort">{message}</p>}
-        {d.site && <div className="choix"><button onClick={reprendre} disabled={attente}>{attente ? "Photo en cours…" : "Reprendre la photo"}</button></div>}
+        <div className="choix">
+          <input ref={champ} type="file" accept="image/*" hidden aria-label="Choisir une image" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) envoyer(f); }} />
+          <button onClick={() => champ.current?.click()} disabled={Boolean(attente)}>{d.apercuSource === "main" ? "Changer mon image" : "Choisir une image"}</button>
+          {d.apercuSource === "main" && <button onClick={retirer} disabled={Boolean(attente)}>Retirer mon image</button>}
+          {d.site && !d.siteMort && d.apercuSource !== "main" && <button onClick={reprendre} disabled={Boolean(attente)}>Reprendre la photo du site</button>}
+        </div>
+        {attente && <p className="discret" role="status">{attente}</p>}
       </div>
     </section>
   );
