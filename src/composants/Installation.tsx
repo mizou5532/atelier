@@ -1,6 +1,7 @@
 /** Réglages → installer l'extension Chrome (lecture des quotas à l'écran, changement de compte d'un clic). */
 export function ReglageExtension() {
   const commande = "irm https://raw.githubusercontent.com/mizou5532/atelier/main/outils/installer-extension.ps1 | iex";
+  const commandeMac = "curl -fsSL https://raw.githubusercontent.com/mizou5532/atelier/main/outils/installer-extension-mac.sh | bash";
   return (
     <section className="carte">
       <h2>Extension Chrome</h2>
@@ -12,7 +13,13 @@ export function ReglageExtension() {
         <li>Chrome s'ouvre sur <code>chrome://extensions</code> : retire l'ancienne « Atelier – quotas », active « Mode développeur », clique « Charger l'extension non empaquetée » et colle le chemin (déjà copié).</li>
       </ol>
       <p className="discret">C'est tout : ensuite, chaque nouvelle version s'installe toute seule (vérification toutes les 30 minutes), et la fenêtre de l'extension a un bouton « Mettre à jour maintenant ».</p>
-      <p className="discret">Sur Mac : <a href="/atelier-extension.zip" download>Télécharger l'extension</a>, décompresse-la, puis <code>chrome://extensions</code> → « Charger l'extension non empaquetée » (mise à jour à la main).</p>
+      <p><strong>Sur Mac (avec mises à jour automatiques) :</strong></p>
+      <ol className="etapes">
+        <li>Ouvre le Terminal (Cmd+Espace, tape « Terminal », Entrée).</li>
+        <li>Colle cette ligne, puis Entrée : <code>{commandeMac}</code> <button type="button" className="bouton-doux" onClick={() => navigator.clipboard?.writeText(commandeMac)}>Copier</button></li>
+        <li>Dans Chrome, <code>chrome://extensions</code> : retire l'ancienne « Atelier – quotas », active « Mode développeur », clique « Charger l'extension non empaquetée », appuie sur Cmd+Maj+G, colle le chemin (déjà copié), Entrée, puis « Sélectionner ».</li>
+      </ol>
+      <p className="discret">Sans installation : <a href="/atelier-extension.zip" download>Télécharger l'extension</a> (mise à jour à la main).</p>
     </section>
   );
 }
