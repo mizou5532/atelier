@@ -27,7 +27,7 @@ function faux(pages: Record<string, () => Response>) {
   }) as unknown as typeof fetch;
   return { f, appels };
 }
-const pagesNormales = (evenements = EVENEMENTS) => ({
+const pagesNormales = (evenements: unknown[] = EVENEMENTS) => ({
   "https://claude-resets.com": () => new Response(fluxClaude(evenements), { headers: { "content-type": "application/json" } }),
   "https://agy-resets.com": () => new Response("<html><body><h1>Antigravity resets</h1><p>No new reset.</p></body></html>"),
 });
