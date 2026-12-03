@@ -8,6 +8,8 @@ export type Env = {
   ACCES_SERVICE_ID: string;
   GEMINI_CLE?: string;
   GEMINI_MODELE?: string;
+  /** Clé privée VAPID (JWK en texte JSON), pour les notifications web. Secret, jamais dans Git. */
+  VAPID_CLE?: string;
   NAVIGATEUR?: Fetcher;
   /** « 1 » dans les tests : aucune photo de site n'est prise avec le vrai navigateur. */
   SANS_NAVIGATEUR?: string;

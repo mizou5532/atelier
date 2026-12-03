@@ -6,6 +6,7 @@ import { routesDepots } from "./routes/depots";
 import { routesReglages } from "./routes/reglages";
 import { routesQuotas } from "./routes/quotas";
 import { routesJalons } from "./routes/jalons";
+import { routesNotifications } from "./routes/notifications";
 import { certificatsAccess, verifierJetonAcces, type ChercherCertificats } from "./acces";
 
 export type Dependances = { certificats: ChercherCertificats };
@@ -47,6 +48,7 @@ export function creerApp(deps: Dependances = { certificats: certificatsAccess })
   app.route("/api", routesReglages);
   app.route("/api", routesQuotas);
   app.route("/api", routesJalons);
+  app.route("/api", routesNotifications);
 
   return app;
 }
