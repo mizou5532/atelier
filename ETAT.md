@@ -1,10 +1,10 @@
 ---
 projet: Atelier
 statut: en cours
-avancement: 85
-derniere_etape: Quotas v2, partie 1 bâtie et testée (4 comptes, lecture à l'écran côté Atelier, veille des resets annoncés, notifications web)
-prochaine_etape: Pousser la branche claude/quotas-v2-conception et la publier, créer la clé ATELIER_VAPID_CLE, étape 0 (sources des resets, notifications sur l'iPhone); ensuite le plan de l'extension Chrome
-mis_a_jour: 2026-12-03 08:30
+avancement: 95
+derniere_etape: Quotas v2 complets et testés (Atelier, veille des resets, notifications, extension Chrome, service du serveur maison); secret VAPID posé
+prochaine_etape: Publier la branche claude/quotas-v2-conception sur main (accès GitHub à donner), puis installer l'extension et activer les notifications (Réglages)
+mis_a_jour: 2026-12-03 09:40
 par: Claude Code (session web)
 liens:
   - Maquettes: https://claude.ai/artifact/Ty9PkEvXW2hRNGBn8owqD6

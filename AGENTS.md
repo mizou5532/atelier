@@ -28,4 +28,6 @@ npm test              # tests du Worker et des règles (vitest, base D1 locale)
 npm run test:e2e      # construit l'interface et lance les tests de navigateur (API simulée)
 npm run typecheck     # vérification TypeScript
 npm run dev           # application locale
+npm run test:extension  # logique de l'extension Chrome (extension/logique.js)
+npm run test:serveur    # service du serveur maison (Python, serveur/)
 ```

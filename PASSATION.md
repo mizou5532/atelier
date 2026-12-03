@@ -29,25 +29,24 @@ Tests : `npm test` (vitest) et `npm run test:e2e` (navigateur, API simulée) tou
 - `scripts/barre-etat/` : script installé sur les ordinateurs du propriétaire.
 
 ## Quotas IA v2 (3 décembre 2026)
-Conception : `docs/superpowers/specs/2026-12-03-quotas-v2-design.md` · Plan (partie 1) : `docs/superpowers/plans/2026-12-03-quotas-v2-partie-1.md`.
+Conception : `docs/superpowers/specs/2026-12-03-quotas-v2-design.md` · Plans : `docs/superpowers/plans/2026-12-03-quotas-v2-partie-1.md` et `…-partie-2-3.md`.
 
-**Partie 1 bâtie et testée localement (pas encore publiée) :**
-- 4 comptes (Claude 1 et 2, Google 1 et 2);
-- groupes Antigravity, deux étoiles, bouton « Ouvrir »;
-- entrée `POST /api/quotas/lecture` (jeton de service permis);
-- veille des resets annoncés (`worker/resets.ts`), bandeau, historique, case « Réclamé »;
-- notifications web (`worker/push.ts`, `public/sw.js`);
-- minuterie (`tacheMinuterie`).
+**Tout est bâti et testé (pas encore publié, voir plus bas) :**
+- **Atelier** : 4 comptes (Claude 1 et 2, Google 1 et 2); groupes Antigravity; deux étoiles; « Ouvrir »; resets gratuits par compte; entrée `POST /api/quotas/lecture`; veille des resets annoncés (`worker/resets.ts`) avec bandeau, historique et « Réclamé »; notifications web (`worker/push.ts`, `public/sw.js`); minuterie (`tacheMinuterie`).
+- **Extension Chrome** (`extension/`) : lit l'usage de claude.ai (réponses déjà reçues par la page) et le panneau « View Usage » d'Antigravity, envoie à Atelier avec la session Atelier du navigateur, échange les sessions Claude au clic sur « Ouvrir », passe par le sélecteur de comptes de Google. Téléchargeable depuis Atelier (`/atelier-extension.zip`, créé à la publication).
+- **Service du serveur maison** (`serveur/`) : Claude Code officiel dans Docker, `/usage` toutes les 15 minutes, envoi avec un jeton de service. Installation guidée : `serveur/installer.sh`.
+
+**Déjà fait en ligne (3 décembre) :** secret `VAPID_CLE` posé sur le Worker (notifications).
 
 **Gestes du propriétaire, guidés :**
-1. Créer la clé des notifications : `node scripts/cle-vapid.mjs`, copier le résultat dans le secret GitHub Actions `ATELIER_VAPID_CLE` (jamais dans une conversation). La publication la transmet au Worker.
-2. Après la publication : Réglages → « Recevoir les notifications de resets », sur l'iPhone (depuis l'icône de l'écran d'accueil) et dans Chrome sur le Mac, puis « Envoyer un essai ».
-3. Étape 0 : vérifier depuis Atelier en ligne les sources de `SOURCES_RESET` (page Quotas → « Sources suivies » : chacune doit passer à « à jour »). Remplacer celles qui restent injoignables.
-4. Associer les courriels des comptes à la première lecture (carte « Nouveau compte détecté »).
-
-**Pas encore fait :** l'extension Chrome (lecture à l'écran, changement de compte), Claude Code sur le serveur maison, le repli par courriel. Chacun aura son plan après l'étape 0.
+1. Publier : la branche `claude/quotas-v2-conception` doit arriver sur `main` (la publication part toute seule, avec les tests et les migrations 0012 et 0013).
+2. Réglages → « Recevoir les notifications de resets » sur l'iPhone (depuis l'icône de l'écran d'accueil) et dans Chrome sur le Mac, puis « Envoyer un essai ».
+3. Réglages → « Extension Chrome » : télécharger, décompresser, `chrome://extensions` → Mode développeur → « Charger l'extension non empaquetée ». Puis se connecter une fois à chaque compte Claude (Réglages → Usage) et ouvrir « View Usage » une fois avec chaque compte Google; associer les courriels dans la page Quotas.
+4. Facultatif, le serveur : créer le jeton `atelier-serveur` dans Zero Trust, ajouter la politique « Service Auth » à l'application Access d'Atelier, puis lancer `installer.sh` sur le serveur (Réglages → « Service du serveur maison » explique tout).
+5. Étape 0, après publication : page Quotas → « Sources suivies » doivent passer à « à jour »; sinon remplacer la source dans `SOURCES_RESET` (`worker/resets.ts`).
 
 ## Journal
+- **2026-12-03 (suite) — Claude Code (session web)** : parties 2 et 3 bâties sur demande du propriétaire (« prends les décisions à ma place ») : extension Chrome testée dans un vrai Chromium, service du serveur (lecteur de `/usage` testé, pilote testé avec un faux `claude`), resets gratuits par compte, téléchargement de l'extension, secret VAPID posé par l'API Cloudflare. La création du jeton de service par l'API a été refusée (droits du jeton Cloudflare) : le propriétaire le crée dans Zero Trust. L'envoi sur GitHub reste refusé par les permissions de la session.
 - **2026-12-03 — Claude Code (session web)** : conception des quotas v2 approuvée, plan de la partie 1, tâches 1 à 10 bâties avec tests (vitest et navigateur). Barre d'état de Claude Code testée dans une session web : elle ne s'y lance pas, d'où la lecture à l'écran. Migration 0012 (ajouts seulement). Règle des comptes IA d'`AGENTS.md` assouplie selon la section 2 de la conception. Branche `claude/quotas-v2-conception` : l'envoi sur GitHub a été refusé par les permissions de la session, à pousser dès que l'accès est donné.
 - **2026-11-30 — Claude Code** : deux nouvelles dispositions de l'accueil au choix dans Réglages (Vitrine et Étagère, à côté des Cartes d'origine), d'après les maquettes https://claude.ai/artifact/4dthH5zesFEZqZ2Jr6cFkZ. Photo du site de chaque projet prise par Atelier (`worker/apercu.ts`, liaison `NAVIGATEUR` dans `wrangler.jsonc`, migration 0011), logos uniformes (`src/composants/Logo.tsx`), description GitHub, liens sans doublon. Tests : `tests/apercu.test.ts`, `tests/e2e/dispositions.spec.mjs`. Correction d'un test qui échouait depuis le 30 novembre (date fixe). Dans les tests, `SANS_NAVIGATEUR=1` empêche d'ouvrir un vrai navigateur. Fusionné (#2) et publié le 30 novembre à 00 h 18 (Montréal) : la publication avec la liaison du navigateur a réussi.
 - **2026-11-28 (suite) — Claude Code** : le lien du calendrier manquait : un Worker ne peut pas appeler un autre Worker du même compte (erreur Cloudflare 1042), la vérification du site échouait. Ajout du drapeau `global_fetch_strictly_public` et migration 0010 (relance la découverte; nom automatique pour les projets qui portent encore le nom de leur dépôt).
