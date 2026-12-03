@@ -9,4 +9,7 @@ appliquerTheme();
 suivreSysteme();
 chargerPreferences();
 
+// Service worker : seulement pour recevoir les notifications de resets (aucune mise en cache).
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+
 createRoot(document.getElementById("racine")!).render(<StrictMode><App /></StrictMode>);

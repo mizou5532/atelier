@@ -87,3 +87,23 @@ export type AccueilVue = {
   archives: CarteVue[];
   quotas: QuotaVue[];
 };
+
+export type MomentVue = { texte: string; relatif: string };
+export type AnnonceVue = {
+  id: string;
+  produit: "claude" | "antigravity";
+  type: "fait" | "prevu" | "a_reclamer" | "prevision";
+  titre: string;
+  texte: string;
+  quand: MomentVue | null;
+  limite: MomentVue | null;
+  lien: string | null;
+  sources: string[];
+  uneSeuleSource: boolean;
+  comptes: { compteId: number; nom: string; reclame: boolean; arrive: boolean; ouvrir: string | null }[];
+};
+export type ResetsVue = {
+  bandeau: AnnonceVue[];
+  historique: AnnonceVue[];
+  sources: { nom: string; etat: "ok" | "injoignable" | "jamais"; depuis: string | null; majRelatif: string | null }[];
+};

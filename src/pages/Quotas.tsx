@@ -3,6 +3,8 @@ import type { QuotaVue } from "../../shared/types";
 import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { FENETRES_GOOGLE, lireSaisieQuota } from "../../shared/quotas";
+import { BandeauResets } from "../composants/BandeauResets";
+import { useResets } from "../resets";
 
 type Donnees = { quotas: QuotaVue[]; aAssocier: { courriel: string; type: "claude" | "google" }[]; courriels: { courriel: string; type: string; compteId: number }[] };
 
@@ -19,6 +21,7 @@ function texteFenetre(f: QuotaVue["fenetres"][number]): string {
 
 export function Quotas(_props: { id?: number }) {
   const [d, setD] = useState<Donnees | null>(null);
+  const { resets, reclamer } = useResets();
   const charger = useCallback(async () => setD(await (await fetch("/api/quotas")).json()), []);
   useEffect(() => { charger(); }, [charger]);
   if (!d) return <main className="page"><p className="discret">Chargement…</p></main>;
@@ -32,6 +35,7 @@ export function Quotas(_props: { id?: number }) {
       <LienInterne vers="/" className="retour">‹ Accueil</LienInterne>
       <h1>Quotas IA</h1>
       {etoiles && <p className="bandeau libre">{etoiles}</p>}
+      {resets && <BandeauResets annonces={resets.bandeau} reclamer={reclamer} />}
 
       {d.quotas.map((q) => (
         <section key={q.compteId} className={q.plusLibre ? "carte quota libre" : "carte quota"}>
@@ -66,6 +70,24 @@ export function Quotas(_props: { id?: number }) {
               </select>
             </label>
           ))}
+        </section>
+      )}
+      {resets && (
+        <section className="carte">
+          <h2>Historique des resets</h2>
+          {resets.historique.length === 0 ? <p className="discret">Aucun reset annoncé pour l'instant.</p> : (
+            <ul className="historique-resets">
+              {resets.historique.map((a) => (
+                <li key={a.id}>{a.titre}{a.lien && <> · <a href={a.lien} target="_blank" rel="noopener noreferrer">voir l'annonce</a></>} <span className="discret">({a.sources.join(", ")})</span></li>
+              ))}
+            </ul>
+          )}
+          <p className="discret">Sources suivies :</p>
+          <ul className="sources-resets">
+            {resets.sources.map((s) => (
+              <li key={s.nom}>{s.etat === "ok" ? `${s.nom} : à jour ${s.majRelatif ?? ""}`.trim() : s.etat === "injoignable" ? `${s.nom} : injoignable depuis ${s.depuis ?? "—"}` : `${s.nom} : pas encore lue`}</li>
+            ))}
+          </ul>
         </section>
       )}
       <p className="discret">Les chiffres arrivent tout seuls quand tu ouvres ta page Usage sur claude.ai ou « View Usage » dans Antigravity (avec l'extension), ou par la barre d'état de Claude Code. Une fois l'heure de retour passée, le quota s'affiche plein sans rien faire.</p>

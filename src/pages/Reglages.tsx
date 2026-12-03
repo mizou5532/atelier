@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { LienInterne } from "../composants/Lien";
 import { ChoixTheme } from "../composants/ChoixTheme";
+import { ReglageNotifications } from "../composants/Notifications";
 import { changerPreferences, usePreferences } from "../preferences";
 import { ACCENTS, DISPOSITIONS, type Disposition } from "../../shared/historique";
 
@@ -43,6 +44,8 @@ export function Reglages(_props: { id?: number }) {
     <main className="page page-fiche">
       <LienInterne vers="/" className="retour">‹ Accueil</LienInterne>
       <h1>Réglages</h1>
+
+      <ReglageNotifications />
 
       <section className="carte">
         <h2>Disposition</h2>

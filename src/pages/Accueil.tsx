@@ -3,6 +3,8 @@ import type { AccueilVue, CarteVue, DepotVue } from "../../shared/types";
 import { api } from "../api";
 import { CarteProjet, IconeProjet } from "../composants/CarteProjet";
 import { BulleQuota } from "../composants/BulleQuota";
+import { BandeauResets } from "../composants/BandeauResets";
+import { useResets } from "../resets";
 import { LienInterne } from "../composants/Lien";
 import { heureMontreal, relatif } from "../../shared/temps";
 import { filtrerProjets, salutation } from "../../shared/activite";
@@ -26,6 +28,7 @@ function phrase(n: number, avecSalutation = true): string {
 
 export function Accueil() {
   const prefs = usePreferences();
+  const { resets, reclamer } = useResets();
   const [vue, setVue] = useState<AccueilVue | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [ouvert, setOuvert] = useState<string | null>(null);
@@ -87,6 +90,8 @@ export function Accueil() {
       {recherche !== null && <Recherche projets={tous} valeur={recherche} changer={setRecherche} />}
 
       {nouvelleIdee && <FormIdee fermer={() => setNouvelleIdee(false)} garder={(nom, notes) => agir(async () => { await api.creerProjet({ nom, statut: "idee", notes }); setNouvelleIdee(false); })} />}
+
+      {prefs.sections.quotas && resets && <BandeauResets annonces={resets.bandeau} reclamer={reclamer} />}
 
       {prefs.sections.quotas && vue.quotas.length > 0 && <section className="bulles" aria-label="Quotas IA">{vue.quotas.map((q) => <BulleQuota key={q.compteId} quota={q} />)}</section>}
 

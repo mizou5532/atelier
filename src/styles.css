@@ -338,3 +338,12 @@ a { color: var(--accent); }
 .photo-site-texte { display: flex; flex-direction: column; gap: 10px; }
 .photo-site-adresse { font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .photo-site { grid-template-columns: minmax(0, 1fr); } }
+.resets { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.reset { background: var(--surface, #fff); border-radius: 16px; padding: 12px 16px; border: 1px solid #E5E7EB; }
+.reset-a_reclamer { border-color: #F59E0B; background: #FFFBEB; }
+.reset-fait { border-color: #10B981; }
+.reset-prevision { border-style: dashed; }
+.reset-titre { margin: 0 0 4px; font-weight: 600; }
+.reset-comptes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
+.reset-compte { display: inline-flex; gap: 8px; align-items: center; }
+.reset-source a, .historique-resets a { color: inherit; }

@@ -132,3 +132,38 @@ describe("veille des resets", () => {
     expect((await notifications()).map((x: any) => x.titre)).toEqual(["Reset surprise repéré sur Google 1"]);
   });
 });
+
+import { api } from "./aide";
+
+describe("routes des resets", () => {
+  const inserer = (id: string, type: string, quand: string, limite: string | null) => db.prepare(
+    `INSERT INTO annonces_reset (id, produit, type, annonce_le, reset_le, limite_le, portee, lien, texte, sources, vue_le, notifiee)
+     VALUES (?, 'claude', ?, ?, ?, ?, '[]', 'https://x.com/ClaudeDevs/status/2', 'One free full reset.', '["claude-resets"]', ?, 1)`,
+  ).bind(id, type, quand, type === "a_reclamer" ? null : quand, limite, quand);
+
+  it("bandeau : le reset à réclamer, pas le vieux reset fait; réclamé par compte", async () => {
+    const maintenant = Date.now();
+    await db.batch([
+      inserer("a", "a_reclamer", new Date(maintenant - 3_600_000).toISOString(), new Date(maintenant + 6 * 86_400_000).toISOString()),
+      inserer("b", "fait", new Date(maintenant - 3 * 86_400_000).toISOString(), null),
+    ]);
+    const v = (await (await api("/api/resets")).json()) as any;
+    expect(v.bandeau.map((x: any) => x.id)).toEqual(["a"]);
+    expect(v.bandeau[0]).toMatchObject({ produit: "claude", type: "a_reclamer", uneSeuleSource: true, sources: ["claude-resets"], lien: "https://x.com/ClaudeDevs/status/2" });
+    expect(v.bandeau[0].titre).toMatch(/^Claude : reset à réclamer avant /);
+    expect(v.bandeau[0].comptes.map((c: any) => [c.nom, c.reclame])).toEqual([["Claude 1", false], ["Claude 2", false]]);
+    expect(v.historique.map((x: any) => x.id)).toEqual(["a", "b"]);
+    expect((await api("/api/resets/a/reclame", { method: "POST", corps: { compteId: 1, reclame: true } })).status).toBe(204);
+    const apres = (await (await api("/api/resets")).json()) as any;
+    expect(apres.bandeau[0].comptes.map((c: any) => c.reclame)).toEqual([true, false]);
+    expect((await api("/api/resets/a/reclame", { method: "POST", corps: { compteId: 1, reclame: false } })).status).toBe(204);
+    expect((await api("/api/resets/inconnue/reclame", { method: "POST", corps: { compteId: 1, reclame: true } })).status).toBe(404);
+  });
+
+  it("état des sources", async () => {
+    await db.prepare("INSERT INTO sources_reset (nom, erreur, erreur_depuis) VALUES ('agy-resets', 'injoignable', ?)").bind(new Date(Date.now() - 7_200_000).toISOString()).run();
+    const v = (await (await api("/api/resets")).json()) as any;
+    expect(v.sources.find((s: any) => s.nom === "agy-resets")).toMatchObject({ etat: "injoignable" });
+    expect(v.sources.find((s: any) => s.nom === "claude-resets")).toMatchObject({ etat: "jamais", depuis: null });
+  });
+});
