@@ -76,6 +76,7 @@ export type QuotaVue = {
   courriel: string | null;
   ouvrir: string | null;
   resetsDisponibles: { nombre: number; prochaineFin: string | null } | null;
+  resetRecu: { le: string } | null;
   fenetres: { fenetre: string; reste: number | null; etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu"; reinit?: { relatif: string; heure: string; jour: string }; source: "auto" | "main"; origine: "barre" | "ecran" | "serveur" | "main"; majRelatif: string }[];
 };
 

@@ -140,6 +140,26 @@ test("Antigravity : le panneau View Usage envoie les 4 fenêtres du bon compte",
   await page.close();
 });
 
+test("courriel pas encore associé dans Atelier (202) : la lecture est renvoyée ensuite", async () => {
+  reponseAtelier = 202;
+  recus.length = 0;
+  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
+  const page = await contexte.newPage();
+  await page.goto("https://antigravity.google.com/remote/abc");
+  await page.click("#voir");
+  await attendre(() => recus.length === 1);
+  reponseAtelier = 204;
+  const id = new URL(travailleur.url()).host;
+  const fenetre = await contexte.newPage();
+  await fenetre.goto(`chrome-extension://${id}/fenetre.html`); // ouvrir la fenêtre relance les envois en attente
+  await attendre(() => recus.length === 2);
+  assert.equal(recus[1].courriel, "g1@gmail.com");
+  const attente = await travailleur.evaluate(() => chrome.storage.local.get("aRenvoyer"));
+  assert.deepEqual(attente.aRenvoyer, {});
+  await fenetre.close();
+  await page.close();
+});
+
 test("Atelier : « Ouvrir Google 1 » passe par le sélecteur de comptes de Google", async () => {
   const page = await contexte.newPage();
   await page.goto(contexte.atelier);

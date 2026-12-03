@@ -47,8 +47,11 @@ async function envoyer(lecture) {
     await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: `Atelier a refusé la lecture (${r.status}).` });
     return;
   }
-  envois[cle] = { empreinte, quand: maintenant };
-  await ecrire("envois", envois);
+  const aRenvoyer = await lire("aRenvoyer", {});
+  if (r.status === 202) aRenvoyer[cle] = lecture; // pas encore associé : on renverra tout seul
+  else delete aRenvoyer[cle];
+  await ecrire("aRenvoyer", aRenvoyer);
+  if (r.status === 204) { envois[cle] = { empreinte, quand: maintenant }; await ecrire("envois", envois); }
   const lectures = await lire("lectures", {});
   lectures[cle] = { quand: maintenant, fenetres: lecture.fenetres, associer: r.status === 202 };
   await ecrire("lectures", lectures);
@@ -194,9 +197,21 @@ async function verifierMiseAJour(recharger) {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => chrome.alarms.create("miseAJour", { periodInMinutes: 30, delayInMinutes: 1 }));
-chrome.runtime.onStartup.addListener(() => chrome.alarms.create("miseAJour", { periodInMinutes: 30, delayInMinutes: 1 }));
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "miseAJour") verifierMiseAJour(true); });
+async function renvoyer() {
+  const aRenvoyer = await lire("aRenvoyer", {});
+  for (const lecture of Object.values(aRenvoyer)) await envoyer(lecture);
+}
+
+const programmer = () => {
+  chrome.alarms.create("miseAJour", { periodInMinutes: 30, delayInMinutes: 1 });
+  chrome.alarms.create("renvoi", { periodInMinutes: 2 });
+};
+chrome.runtime.onInstalled.addListener(programmer);
+chrome.runtime.onStartup.addListener(programmer);
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "miseAJour") verifierMiseAJour(true);
+  if (a.name === "renvoi") renvoyer();
+});
 
 chrome.runtime.onMessage.addListener((message, expediteur, repondre) => {
   if (message && message.type === "mettre-a-jour" && vientDe(expediteur, chrome.runtime.getURL(""))) {
@@ -205,7 +220,7 @@ chrome.runtime.onMessage.addListener((message, expediteur, repondre) => {
     return false;
   }
   if (message && message.type === "verifier-mise-a-jour" && vientDe(expediteur, chrome.runtime.getURL(""))) {
-    verifierMiseAJour(false).then(() => repondre({ ok: true }));
+    Promise.all([verifierMiseAJour(false), renvoyer()]).then(() => repondre({ ok: true }));
     return true;
   }
   traiter(message, expediteur).then(repondre, (e) => repondre({ ok: false, erreur: String(e) }));
