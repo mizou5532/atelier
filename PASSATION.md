@@ -28,7 +28,27 @@ Tests : `npm test` (vitest) et `npm run test:e2e` (navigateur, API simulée) tou
 - `migrations/` : schéma D1 et données de départ.
 - `scripts/barre-etat/` : script installé sur les ordinateurs du propriétaire.
 
+## Quotas IA v2 (3 décembre 2026)
+Conception : `docs/superpowers/specs/2026-12-03-quotas-v2-design.md` · Plan (partie 1) : `docs/superpowers/plans/2026-12-03-quotas-v2-partie-1.md`.
+
+**Partie 1 bâtie et testée localement (pas encore publiée) :**
+- 4 comptes (Claude 1 et 2, Google 1 et 2);
+- groupes Antigravity, deux étoiles, bouton « Ouvrir »;
+- entrée `POST /api/quotas/lecture` (jeton de service permis);
+- veille des resets annoncés (`worker/resets.ts`), bandeau, historique, case « Réclamé »;
+- notifications web (`worker/push.ts`, `public/sw.js`);
+- minuterie (`tacheMinuterie`).
+
+**Gestes du propriétaire, guidés :**
+1. Créer la clé des notifications : `node scripts/cle-vapid.mjs`, copier le résultat dans le secret GitHub Actions `ATELIER_VAPID_CLE` (jamais dans une conversation). La publication la transmet au Worker.
+2. Après la publication : Réglages → « Recevoir les notifications de resets », sur l'iPhone (depuis l'icône de l'écran d'accueil) et dans Chrome sur le Mac, puis « Envoyer un essai ».
+3. Étape 0 : vérifier depuis Atelier en ligne les sources de `SOURCES_RESET` (page Quotas → « Sources suivies » : chacune doit passer à « à jour »). Remplacer celles qui restent injoignables.
+4. Associer les courriels des comptes à la première lecture (carte « Nouveau compte détecté »).
+
+**Pas encore fait :** l'extension Chrome (lecture à l'écran, changement de compte), Claude Code sur le serveur maison, le repli par courriel. Chacun aura son plan après l'étape 0.
+
 ## Journal
+- **2026-12-03 — Claude Code (session web)** : conception des quotas v2 approuvée, plan de la partie 1, tâches 1 à 10 bâties avec tests (vitest et navigateur). Barre d'état de Claude Code testée dans une session web : elle ne s'y lance pas, d'où la lecture à l'écran. Migration 0012 (ajouts seulement). Règle des comptes IA d'`AGENTS.md` assouplie selon la section 2 de la conception. Branche `claude/quotas-v2-conception` : l'envoi sur GitHub a été refusé par les permissions de la session, à pousser dès que l'accès est donné.
 - **2026-11-30 — Claude Code** : deux nouvelles dispositions de l'accueil au choix dans Réglages (Vitrine et Étagère, à côté des Cartes d'origine), d'après les maquettes https://claude.ai/artifact/4dthH5zesFEZqZ2Jr6cFkZ. Photo du site de chaque projet prise par Atelier (`worker/apercu.ts`, liaison `NAVIGATEUR` dans `wrangler.jsonc`, migration 0011), logos uniformes (`src/composants/Logo.tsx`), description GitHub, liens sans doublon. Tests : `tests/apercu.test.ts`, `tests/e2e/dispositions.spec.mjs`. Correction d'un test qui échouait depuis le 30 novembre (date fixe). Dans les tests, `SANS_NAVIGATEUR=1` empêche d'ouvrir un vrai navigateur. Fusionné (#2) et publié le 30 novembre à 00 h 18 (Montréal) : la publication avec la liaison du navigateur a réussi.
 - **2026-11-28 (suite) — Claude Code** : le lien du calendrier manquait : un Worker ne peut pas appeler un autre Worker du même compte (erreur Cloudflare 1042), la vérification du site échouait. Ajout du drapeau `global_fetch_strictly_public` et migration 0010 (relance la découverte; nom automatique pour les projets qui portent encore le nom de leur dépôt).
 - **2026-11-28 — Claude Code** : agent plus autonome. Nouveau dépôt → projet créé tout seul; à chaque changement poussé, `worker/decouverte.ts` cherche le logo (projet → site → logo dessiné par l'IA, `dessinerLogo` dans `worker/agent.ts`), le vrai nom (manifeste) et le site (wrangler, déploiements GitHub, CNAME, documents; vérifié). L'agent lit aussi docs/ (conception, plan), AGENTS.md, CLAUDE.md. Migration 0009 (logo dans la base, servi par `/api/projets/:id/logo`). Réglage `sous_domaine_workers` = hamzahlal86. Facultatif : ajouter la permission « Deployments : lecture » à la clé GitHub pour trouver les sites Vercel/Netlify.

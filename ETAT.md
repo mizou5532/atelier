@@ -1,18 +1,15 @@
 ---
 projet: Atelier
 statut: en cours
-avancement: 97
-derniere_etape: Dispositions Vitrine et Étagère au choix dans Réglages, photos des sites prises par Atelier, logos uniformes
-prochaine_etape: Vérifier en ligne les photos des sites (2 par passage de 15 min) et choisir sa disposition dans Réglages; ensuite le script des quotas Claude (facultatif)
-mis_a_jour: 2026-11-30 05:20
-par: Claude Code
+avancement: 85
+derniere_etape: Quotas v2, partie 1 bâtie et testée (4 comptes, lecture à l'écran côté Atelier, veille des resets annoncés, notifications web)
+prochaine_etape: Pousser la branche claude/quotas-v2-conception et la publier, créer la clé ATELIER_VAPID_CLE, étape 0 (sources des resets, notifications sur l'iPhone); ensuite le plan de l'extension Chrome
+mis_a_jour: 2026-12-03 08:30
+par: Claude Code (session web)
 liens:
   - Maquettes: https://claude.ai/artifact/Ty9PkEvXW2hRNGBn8owqD6
   - Nouveaux styles (à choisir): https://claude.ai/artifact/4dthH5zesFEZqZ2Jr6cFkZ
 ---
 
 ## En cours
-- Ce que je fais : conception des quotas IA, version 2 (4 comptes, lecture à l'écran par une extension Chrome, ouverture du bon compte d'un clic, Claude Code sur le serveur maison en dernière étape séparée). Claude Code (session web), 3 décembre 2026.
-- Déjà fait : `docs/superpowers/specs/2026-12-03-quotas-v2-design.md` rédigé (pas encore approuvé). Test du 3 décembre : la barre d'état de Claude Code ne se lance pas dans les sessions web.
-- Prochaine action précise : ajouter au document la surveillance des resets annoncés (X ou sources gratuites, selon la réponse du propriétaire sur le coût), puis le faire approuver; ensuite le plan.
-- Règle d'`AGENTS.md` sur les comptes IA : à mettre à jour seulement après l'approbation du document (section 2).
+(Vide quand aucune étape n'est en cours.)

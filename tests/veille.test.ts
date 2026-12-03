@@ -167,3 +167,27 @@ describe("routes des resets", () => {
     expect(v.sources.find((s: any) => s.nom === "claude-resets")).toMatchObject({ etat: "jamais", depuis: null });
   });
 });
+
+import { tacheMinuterie } from "../worker/index";
+
+describe("minuterie de 15 minutes", () => {
+  const bilan = { lues: 0, nouvelles: 0, erreurs: [] as string[] };
+  it("la veille et l'envoi tournent même si la synchronisation GitHub échoue", async () => {
+    const appels: string[] = [];
+    await tacheMinuterie(envTest, M, {
+      synchroniser: async () => { appels.push("synchro"); throw new Error("clé GitHub refusée"); },
+      veillerResets: async () => { appels.push("veille"); return bilan; },
+      envoyerEnAttente: async () => { appels.push("envoi"); return { envoyees: 0, supprimes: 0 }; },
+    });
+    expect([...appels].sort()).toEqual(["envoi", "synchro", "veille"]);
+  });
+  it("l'envoi passe après la veille, et tourne même si elle échoue", async () => {
+    const appels: string[] = [];
+    await tacheMinuterie(envTest, M, {
+      synchroniser: async () => ({ nouveaux: 0 }),
+      veillerResets: async () => { appels.push("veille"); throw new Error("panne"); },
+      envoyerEnAttente: async () => { appels.push("envoi"); return { envoyees: 0, supprimes: 0 }; },
+    });
+    expect(appels).toEqual(["veille", "envoi"]);
+  });
+});

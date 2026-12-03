@@ -8,6 +8,8 @@ import { routesQuotas } from "./routes/quotas";
 import { routesJalons } from "./routes/jalons";
 import { routesNotifications } from "./routes/notifications";
 import { routesResets } from "./routes/resets";
+import { veillerResets } from "./resets";
+import { envoyerEnAttente } from "./push";
 import { certificatsAccess, verifierJetonAcces, type ChercherCertificats } from "./acces";
 
 export type Dependances = { certificats: ChercherCertificats };
@@ -57,9 +59,27 @@ export function creerApp(deps: Dependances = { certificats: certificatsAccess })
 
 const app = creerApp();
 
+type EtapesMinuterie = {
+  synchroniser: (env: Env, maintenant: Date) => Promise<unknown>;
+  veillerResets: (env: Env, maintenant: Date) => Promise<unknown>;
+  envoyerEnAttente: (env: Env, maintenant: Date) => Promise<unknown>;
+};
+
+/** Toutes les 15 minutes : GitHub d'un côté; la veille des resets puis l'envoi des notifications de l'autre. Une étape en panne n'arrête pas les autres. */
+export async function tacheMinuterie(env: Env, maintenant: Date, etapes: EtapesMinuterie = { synchroniser, veillerResets, envoyerEnAttente }): Promise<void> {
+  const prudemment = (nom: string, action: () => Promise<unknown>) => action().catch((e) => console.error(`Minuterie : « ${nom} » en échec`, e));
+  await Promise.all([
+    prudemment("synchronisation GitHub", () => etapes.synchroniser(env, maintenant)),
+    (async () => {
+      await prudemment("veille des resets", () => etapes.veillerResets(env, maintenant));
+      await prudemment("envoi des notifications", () => etapes.envoyerEnAttente(env, maintenant));
+    })(),
+  ]);
+}
+
 export default {
   fetch: app.fetch,
   async scheduled(_evenement, env, ctx) {
-    ctx.waitUntil(synchroniser(env, new Date()).then(() => undefined));
+    ctx.waitUntil(tacheMinuterie(env, new Date()));
   },
 } satisfies ExportedHandler<Env>;
