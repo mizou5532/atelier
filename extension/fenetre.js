@@ -6,7 +6,11 @@ const ilYa = (quand) => {
 const texte = (el, t) => { el.textContent = t; return el; };
 
 async function afficher() {
-  const d = await chrome.storage.local.get(["etat", "lectures", "sessionsClaude", "claudeActif", "options"]);
+  const d = await chrome.storage.local.get(["etat", "lectures", "sessionsClaude", "claudeActif", "options", "miseAJour"]);
+  const maj = d.miseAJour || {};
+  const version = chrome.runtime.getManifest().version;
+  texte(document.getElementById("version"), maj.disponible ? `Version ${version} · la ${maj.disponible} est disponible.` : `Version ${version}.`);
+  document.getElementById("mettreAJour").hidden = !maj.disponible;
   const etat = d.etat || {};
   const atelier = ((d.options && d.options.atelier) || ATELIER_PAR_DEFAUT).replace(/\/+$/, "");
   document.getElementById("ouvrirAtelier").href = `${atelier}/quotas`;
@@ -47,4 +51,7 @@ document.getElementById("choisirGoogle").addEventListener("click", async () => {
   await afficher();
 });
 
+document.getElementById("mettreAJour").addEventListener("click", () => chrome.runtime.sendMessage({ type: "mettre-a-jour" }));
+
+chrome.runtime.sendMessage({ type: "verifier-mise-a-jour" }).then(afficher, afficher);
 afficher();

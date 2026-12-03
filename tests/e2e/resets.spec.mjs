@@ -63,6 +63,7 @@ test("réglages : extension Chrome et service du serveur", async () => {
   await page.getByRole("heading", { name: "Extension Chrome" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Télécharger l'extension" }).getAttribute("href"), "/atelier-extension.zip");
   assert.ok(await page.getByText("chrome://extensions").first().isVisible());
+  assert.ok(await page.getByText("installer-extension.ps1", { exact: false }).first().isVisible());
   assert.ok(await page.getByRole("heading", { name: "Service du serveur maison" }).isVisible());
   const serveur = page.locator("section", { has: page.getByRole("heading", { name: "Service du serveur maison" }) });
   assert.equal(await serveur.getByRole("link", { name: "tableau de bord Cloudflare Zero Trust" }).getAttribute("href"), "https://one.dash.cloudflare.com/");

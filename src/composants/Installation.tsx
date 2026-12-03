@@ -1,17 +1,18 @@
 /** Réglages → installer l'extension Chrome (lecture des quotas à l'écran, changement de compte d'un clic). */
 export function ReglageExtension() {
+  const commande = "irm https://raw.githubusercontent.com/mizou5532/atelier/main/outils/installer-extension.ps1 | iex";
   return (
     <section className="carte">
       <h2>Extension Chrome</h2>
-      <p className="discret">Elle lit tes quotas quand tu ouvres ta page Usage sur claude.ai ou « View Usage » dans Antigravity, et le bouton « Ouvrir » change de compte pour toi. Elle n'envoie rien à Google ni à Anthropic, et tes sessions restent sur ton Mac.</p>
-      <p><a className="bouton-doux" href="/atelier-extension.zip" download>Télécharger l'extension</a></p>
+      <p className="discret">Elle lit tes quotas quand tu ouvres ta page Usage sur claude.ai ou « View Usage » dans Antigravity, et le bouton « Ouvrir » change de compte pour toi. Elle n'envoie rien à Google ni à Anthropic, et tes sessions restent sur ton ordinateur.</p>
+      <p><strong>Sur Windows (avec mises à jour automatiques) :</strong></p>
       <ol className="etapes">
-        <li>Double-clique le fichier téléchargé pour le décompresser.</li>
-        <li>Dans Chrome, va à <code>chrome://extensions</code> et active « Mode développeur » (en haut à droite).</li>
-        <li>Clique « Charger l'extension non empaquetée » et choisis le dossier décompressé.</li>
-        <li>Épingle l'extension (icône de casse-tête), puis connecte-toi une fois à chaque compte Claude et ouvre « View Usage » une fois avec chaque compte Google.</li>
+        <li>Ouvre PowerShell (touche Windows, tape « PowerShell », Entrée).</li>
+        <li>Colle cette ligne, puis Entrée : <code>{commande}</code> <button type="button" className="bouton-doux" onClick={() => navigator.clipboard?.writeText(commande)}>Copier</button></li>
+        <li>Chrome s'ouvre sur <code>chrome://extensions</code> : retire l'ancienne « Atelier – quotas », active « Mode développeur », clique « Charger l'extension non empaquetée » et colle le chemin (déjà copié).</li>
       </ol>
-      <p className="discret">Pour une nouvelle version : retélécharge, remplace le dossier, puis clique la flèche « Recharger » de l'extension.</p>
+      <p className="discret">C'est tout : ensuite, chaque nouvelle version s'installe toute seule (vérification toutes les 30 minutes), et la fenêtre de l'extension a un bouton « Mettre à jour maintenant ».</p>
+      <p className="discret">Sur Mac : <a href="/atelier-extension.zip" download>Télécharger l'extension</a>, décompresse-la, puis <code>chrome://extensions</code> → « Charger l'extension non empaquetée » (mise à jour à la main).</p>
     </section>
   );
 }

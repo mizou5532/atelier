@@ -134,5 +134,17 @@
     return `https://accounts.google.com/AccountChooser?Email=${encodeURIComponent(courriel)}&continue=${encodeURIComponent(suite)}`;
   }
 
-  racine.AtelierLogique = { lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
+  /** « 1.0.10 » est plus récente que « 1.0.9 ». Une version illisible n'est jamais plus récente. */
+  function versionPlusRecente(distante, locale) {
+    const morceaux = (v) => (/^\d+(\.\d+)*$/.test(String(v)) ? String(v).split(".").map(Number) : null);
+    const a = morceaux(distante);
+    const b = morceaux(locale);
+    if (!a || !b) return false;
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+    }
+    return false;
+  }
+
+  racine.AtelierLogique = { versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
 })(typeof globalThis !== "undefined" ? globalThis : self);
