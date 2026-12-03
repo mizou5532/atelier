@@ -4,14 +4,13 @@ window.addEventListener("message", (e) => {
   const L = globalThis.AtelierLogique;
   const { chemin, donnees } = e.data;
   try {
-    if (/\/usage\/?$/.test(chemin)) {
+    const courriel = L.trouverCourriel(donnees);
+    if (courriel) chrome.runtime.sendMessage({ type: "compte-claude", courriel });
+    if (donnees && typeof donnees === "object" && ("five_hour" in donnees || "seven_day" in donnees)) {
       const r = L.lireUsageClaude(donnees, Date.now());
       if (r.fenetres.length || r.avecResets) {
-        chrome.runtime.sendMessage({ type: "lecture", source: "claude", fenetres: r.fenetres, resetsDisponibles: r.avecResets ? r.resetsDisponibles : undefined });
+        chrome.runtime.sendMessage({ type: "lecture", source: "claude", fenetres: r.fenetres, resetsDisponibles: r.avecResets ? r.resetsDisponibles : undefined, chemin });
       }
-    } else {
-      const courriel = L.trouverCourriel(donnees);
-      if (courriel) chrome.runtime.sendMessage({ type: "compte-claude", courriel });
     }
   } catch {
     // L'extension a peut-être été rechargée : on ignore.

@@ -16,7 +16,7 @@ async function options() {
 async function noterEtat(changement) {
   const etat = { ...(await lire("etat", {})), ...changement };
   await ecrire("etat", etat);
-  const alerte = etat.atelier === "reconnecter" || etat.atelier === "erreur" || !!etat.googleInconnu;
+  const alerte = etat.atelier === "reconnecter" || etat.atelier === "erreur" || !!etat.googleInconnu || !!etat.claudeInconnu;
   await chrome.action.setBadgeText({ text: alerte ? "!" : "" });
   if (alerte) await chrome.action.setBadgeBackgroundColor({ color: "#DC2626" });
 }
@@ -112,8 +112,9 @@ async function traiter(m, expediteur) {
   if (m.type === "compte-claude" && vientDe(expediteur, "https://claude.ai/")) {
     await ecrire("claudeActif", m.courriel);
     await garderSessionActive();
+    await noterEtat({ claudeInconnu: false });
     const enAttente = await lire("claudeEnAttente", null);
-    if (enAttente && Date.now() - enAttente.quand < 120_000) {
+    if (enAttente && Date.now() - enAttente.quand < 30 * 60_000) {
       await ecrire("claudeEnAttente", null);
       await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
     }
@@ -121,7 +122,11 @@ async function traiter(m, expediteur) {
   }
   if (m.type === "lecture" && m.source === "claude" && vientDe(expediteur, "https://claude.ai/")) {
     const courriel = await lire("claudeActif", null);
-    if (!courriel) { await ecrire("claudeEnAttente", { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles }); return { ok: true }; }
+    if (!courriel) {
+      await ecrire("claudeEnAttente", { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
+      await noterEtat({ claudeInconnu: true, message: "Chiffres Claude reçus : il manque le courriel du compte (écris-le ci-dessous)." });
+      return { ok: true };
+    }
     await envoyer({ type: "claude", courriel, fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
     return { ok: true };
   }
@@ -144,7 +149,16 @@ async function traiter(m, expediteur) {
     }
     return { ok: true };
   }
-  if (m.type === "compte-google-choisi" && !expediteur.tab) {
+  if (m.type === "compte-claude-choisi" && vientDe(expediteur, chrome.runtime.getURL(""))) {
+    await ecrire("claudeActif", m.courriel);
+    await garderSessionActive();
+    const enAttente = await lire("claudeEnAttente", null);
+    await ecrire("claudeEnAttente", null);
+    await noterEtat({ claudeInconnu: false });
+    if (enAttente) await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
+    return { ok: true };
+  }
+  if (m.type === "compte-google-choisi" && vientDe(expediteur, chrome.runtime.getURL(""))) {
     await ecrire("googleActif", m.courriel);
     const enAttente = await lire("googleEnAttente", null);
     await ecrire("googleEnAttente", null);

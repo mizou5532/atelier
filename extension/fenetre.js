@@ -15,6 +15,7 @@ async function afficher() {
   texte(boite, etat.atelier === "ok" ? `Atelier relié ✓ (envoi ${ilYa(etat.atelierDepuis)})${etat.message ? ` · ${etat.message}` : ""}`
     : etat.message || "Rien envoyé pour l'instant.");
   document.getElementById("google").hidden = !etat.googleInconnu;
+  document.getElementById("claude").hidden = !etat.claudeInconnu;
 
   const lectures = document.getElementById("lectures");
   const entrees = Object.entries(d.lectures || {});
@@ -31,6 +32,13 @@ async function afficher() {
     sessions.replaceChildren(...courriels.map((c) => texte(document.createElement("li"), `${c}${c === d.claudeActif ? " (actif)" : ""}`)));
   }
 }
+
+document.getElementById("choisirClaude").addEventListener("click", async () => {
+  const courriel = document.getElementById("courrielClaude").value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(courriel)) return;
+  await chrome.runtime.sendMessage({ type: "compte-claude-choisi", courriel });
+  await afficher();
+});
 
 document.getElementById("choisirGoogle").addEventListener("click", async () => {
   const courriel = document.getElementById("courrielGoogle").value.trim().toLowerCase();

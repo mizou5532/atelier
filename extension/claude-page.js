@@ -3,13 +3,14 @@
 (() => {
   const original = window.fetch;
   if (typeof original !== "function" || original.__atelierQuotas) return;
-  const CIBLE = /\/api\/(organizations\/[^/]+\/usage|account|bootstrap)\/?$/;
+  const CIBLE = /^\/api\//; // toutes les réponses JSON de l'API de claude.ai que la page reçoit déjà
   const enveloppe = async function (...args) {
     const reponse = await original.apply(this, args);
     try {
       const brute = typeof args[0] === "string" ? args[0] : args[0] instanceof URL ? args[0].href : args[0] && args[0].url;
       const chemin = brute ? new URL(brute, location.href).pathname : "";
-      if (reponse.ok && CIBLE.test(chemin)) {
+      const taille = Number(reponse.headers.get("content-length") || 0);
+      if (reponse.ok && CIBLE.test(chemin) && (reponse.headers.get("content-type") || "").includes("json") && taille < 2_000_000) {
         reponse.clone().json().then((donnees) => window.postMessage({ atelierQuotas: true, chemin, donnees }, location.origin), () => undefined);
       }
     } catch {
