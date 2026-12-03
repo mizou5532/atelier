@@ -4,3 +4,6 @@ dist/
 .dev.vars
 .superpowers/
 test-results/
+serveur/.env
+serveur/donnees/
+__pycache__/

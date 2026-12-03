@@ -1,0 +1,166 @@
+import { describe, it, expect } from "vitest";
+import { envTest } from "./aide";
+
+const db = envTest.DB;
+
+describe("migration 0012 : quatre comptes", () => {
+  it("quatre comptes, ouverture et courriels repris", async () => {
+    const c = (await db.prepare("SELECT id, nom, type, ouvrir FROM comptes_ia ORDER BY ordre").all()).results as any[];
+    expect(c.map((x) => x.nom)).toEqual(["Claude 1", "Claude 2", "Google 1", "Google 2"]);
+    expect(c[0].ouvrir).toBe("https://claude.ai/code");
+    expect(c[3]).toMatchObject({ id: 4, type: "google", ouvrir: "https://antigravity.google.com/remote" });
+  });
+
+  it("tables de la veille présentes", async () => {
+    const noms = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).results.map((x: any) => x.name);
+    for (const t of ["courriels_ia", "remontees", "annonces_reset", "sources_reset", "reclames", "arrivees_reset", "abonnements_push", "notifications"]) {
+      expect(noms).toContain(t);
+    }
+  });
+});
+
+import { detecterRemontee, plusLibreParFamille, fenetreValide } from "../shared/quotas";
+
+describe("detecterRemontee", () => {
+  const M = new Date("2026-12-03T17:00:00Z");
+  it("remontée avant l'heure prévue", () => expect(detecterRemontee({ reste: 30, reinit_le: "2026-12-03T20:00:00Z" }, 100, M)).toBe(true));
+  it("fin normale de la fenêtre : pas une remontée", () => expect(detecterRemontee({ reste: 30, reinit_le: "2026-12-03T17:05:00Z" }, 100, M)).toBe(false));
+  it("petite variation : non", () => expect(detecterRemontee({ reste: 70, reinit_le: "2026-12-04T20:00:00Z" }, 85, M)).toBe(false));
+  it("pas de lecture avant : non", () => expect(detecterRemontee(null, 100, M)).toBe(false));
+  it("heure de retour inconnue : non", () => expect(detecterRemontee({ reste: 30, reinit_le: null }, 100, M)).toBe(false));
+});
+
+describe("étoiles et fenêtres", () => {
+  it("étoiles par famille", () => {
+    const n = (reste: number) => ({ reste, etat: "normal" }) as any;
+    expect(plusLibreParFamille([
+      { id: 1, type: "claude", fenetres: { session: n(20), semaine: n(50) } },
+      { id: 2, type: "claude", fenetres: { session: n(90), semaine: n(60) } },
+      { id: 3, type: "google", fenetres: { "Gemini · 5 h": n(100), "Gemini · semaine": n(79) } },
+      { id: 4, type: "google", fenetres: {} },
+    ])).toEqual({ claude: 2, gemini: 3 });
+    expect(plusLibreParFamille([])).toEqual({ claude: null, gemini: null });
+  });
+  it("noms de fenêtres", () => {
+    expect(fenetreValide("google", "Gemini · semaine")).toBe(true);
+    expect(fenetreValide("google", "Claude et GPT · 5 h")).toBe(true);
+    expect(fenetreValide("google", "session")).toBe(false);
+    expect(fenetreValide("claude", "session")).toBe(true);
+    expect(fenetreValide("claude", "semaine · Sonnet")).toBe(true);
+    expect(fenetreValide("claude", "Bidon")).toBe(false);
+    expect(fenetreValide("claude", `semaine · ${"x".repeat(41)}`)).toBe(false);
+  });
+});
+
+import { beforeEach } from "vitest";
+import { api } from "./aide";
+
+const SERVICE = { common_name: "service-test.access" };
+const lire = (corps: unknown) => api("/api/quotas/lecture", { method: "POST", charge: SERVICE, corps });
+
+describe("entrée des lectures à l'écran", () => {
+  beforeEach(async () => {
+    await db.batch([db.prepare("DELETE FROM quotas"), db.prepare("DELETE FROM courriels_ia"), db.prepare("DELETE FROM remontees")]);
+  });
+
+  it("lecture Google par le jeton de service", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)").run();
+    const r = await lire({ type: "google", courriel: "G1@exemple.ca", origine: "ecran",
+      fenetres: [{ fenetre: "Gemini · semaine", reste: 79, reinit_le: 1765300000 }, { fenetre: "Gemini · 5 h", reste: 100, reinit_le: null }] });
+    expect(r.status).toBe(204);
+    const l = (await db.prepare("SELECT fenetre, utilise_pct, reinit_le, origine, source FROM quotas WHERE compte_id = 3 ORDER BY fenetre").all()).results;
+    expect(l).toEqual([
+      { fenetre: "Gemini · 5 h", utilise_pct: 0, reinit_le: null, origine: "ecran", source: "auto" },
+      { fenetre: "Gemini · semaine", utilise_pct: 21, reinit_le: new Date(1765300000 * 1000).toISOString(), origine: "ecran", source: "auto" },
+    ]);
+  });
+
+  it("courriel inconnu → 202 et à associer, une seule fois", async () => {
+    const corps = { type: "google", courriel: "inconnu@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "Gemini · 5 h", reste: 50, reinit_le: null }] };
+    expect((await lire(corps)).status).toBe(202);
+    expect((await lire(corps)).status).toBe(202);
+    const q = (await (await api("/api/quotas")).json()) as any;
+    expect(q.aAssocier).toEqual([{ courriel: "inconnu@exemple.ca", type: "google" }]);
+    await api("/api/quotas/courriels", { method: "POST", corps: { courriel: "inconnu@exemple.ca", compteId: 4, type: "google" } });
+    expect((await lire(corps)).status).toBe(204);
+  });
+
+  it("fenêtre inventée → 400, rien d'écrit", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)").run();
+    const r = await lire({ type: "google", courriel: "g1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "Bidon", reste: 10, reinit_le: null }] });
+    expect(r.status).toBe(400);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM quotas").first<any>()).n).toBe(0);
+  });
+
+  it("jeton de service refusé ailleurs que sur les entrées de quotas", async () => {
+    const r = await api("/api/quotas/main", { method: "POST", charge: SERVICE, corps: { compteId: 3, fenetre: "Gemini · 5 h", reste: 60, revientDansHeures: 3 } });
+    expect(r.status).toBe(403);
+    expect((await api("/api/quotas", { charge: SERVICE })).status).toBe(403);
+  });
+
+  it("remontée notée quand un quota revient avant l'heure prévue", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
+    const dansDeuxHeures = Math.floor(Date.now() / 1000) + 7200;
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 30, reinit_le: dansDeuxHeures }] });
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 100, reinit_le: dansDeuxHeures + 7 * 86400 }] });
+    const r = (await db.prepare("SELECT compte_id, fenetre, avant_reste, apres_reste FROM remontees").all()).results;
+    expect(r).toEqual([{ compte_id: 1, fenetre: "semaine", avant_reste: 30, apres_reste: 100 }]);
+  });
+
+  it("vue des quotas : étoiles, adresse d'ouverture, origine", async () => {
+    await db.batch([
+      db.prepare("INSERT INTO courriels_ia VALUES ('c2@exemple.ca', 'claude', 2)"),
+      db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)"),
+    ]);
+    const futur = Math.floor(Date.now() / 1000) + 3600;
+    await lire({ type: "claude", courriel: "c2@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "session", reste: 90, reinit_le: futur }, { fenetre: "semaine", reste: 60, reinit_le: futur + 86400 }] });
+    await lire({ type: "google", courriel: "g1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "Gemini · 5 h", reste: 100, reinit_le: null }, { fenetre: "Gemini · semaine", reste: 79, reinit_le: futur }] });
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    const parNom = (n: string) => q.find((x: any) => x.nom === n);
+    expect(parNom("Claude 2")).toMatchObject({ etoile: "claude", plusLibre: true, courriel: "c2@exemple.ca", ouvrir: "https://claude.ai/code" });
+    expect(parNom("Google 1")).toMatchObject({ etoile: "gemini", ouvrir: "https://antigravity.google.com/remote" });
+    expect(parNom("Google 1").fenetres.find((f: any) => f.fenetre === "Gemini · semaine")).toMatchObject({ reste: 79, origine: "ecran" });
+    expect(parNom("Claude 1")).toMatchObject({ etoile: null, plusLibre: false, courriel: null });
+  });
+});
+
+describe("resets gratuits par compte et jeton du serveur", () => {
+  beforeEach(async () => {
+    await db.batch(["quotas", "courriels_ia", "remontees", "resets_compte", "notifications"].map((t) => db.prepare(`DELETE FROM ${t}`)));
+    await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
+  });
+  const corpsClaude = (resets: unknown[]) => ({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 50, reinit_le: null }], resetsDisponibles: resets });
+
+  it("un reset gratuit disponible est gardé, montré et annoncé une seule fois", async () => {
+    const fin = Math.floor(Date.parse("2026-12-10T22:00:00Z") / 1000);
+    expect((await lire(corpsClaude([{ expire_le: fin }]))).status).toBe(204);
+    expect((await lire(corpsClaude([{ expire_le: fin }]))).status).toBe(204);
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    expect(q.find((x: any) => x.nom === "Claude 1").resetsDisponibles).toEqual({ nombre: 1, prochaineFin: "2026-12-10T22:00:00.000Z" });
+    expect(q.find((x: any) => x.nom === "Claude 2").resetsDisponibles).toBeNull();
+    const n = (await db.prepare("SELECT titre FROM notifications").all()).results;
+    expect(n).toEqual([{ titre: "Reset gratuit disponible sur Claude 1" }]);
+  });
+
+  it("quand le reset est utilisé, le compte passe à 0", async () => {
+    await lire(corpsClaude([{ expire_le: null }]));
+    await lire(corpsClaude([]));
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    expect(q.find((x: any) => x.nom === "Claude 1").resetsDisponibles).toEqual({ nombre: 0, prochaineFin: null });
+  });
+
+  it("sans identifiant configuré, un jeton laissé passer par le cadenas écrit des quotas, rien d'autre", async () => {
+    const env = { ...envTest, ACCES_SERVICE_ID: "" };
+    const r = await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "serveur.access" }, env,
+      corps: { type: "claude", courriel: "c1@exemple.ca", origine: "serveur", fenetres: [{ fenetre: "session", reste: 80, reinit_le: null }] } });
+    expect(r.status).toBe(204);
+    expect((await api("/api/quotas", { charge: { common_name: "serveur.access" }, env })).status).toBe(403);
+    expect((await api("/api/reglages", { charge: { common_name: "serveur.access" }, env })).status).toBe(403);
+  });
+
+  it("avec un identifiant configuré, les autres jetons sont refusés", async () => {
+    const r = await api("/api/quotas/lecture", { method: "POST", charge: { common_name: "autre.access" },
+      corps: { type: "claude", courriel: "c1@exemple.ca", origine: "serveur", fenetres: [{ fenetre: "session", reste: 80, reinit_le: null }] } });
+    expect(r.status).toBe(403);
+  });
+});

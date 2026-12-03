@@ -77,7 +77,11 @@ export type QuotaVue = {
   nom: string;
   type: "claude" | "google" | "autre";
   plusLibre: boolean;
-  fenetres: { fenetre: string; reste: number | null; etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu"; reinit?: { relatif: string; heure: string; jour: string }; source: "auto" | "main"; majRelatif: string }[];
+  etoile: "claude" | "gemini" | null;
+  courriel: string | null;
+  ouvrir: string | null;
+  resetsDisponibles: { nombre: number; prochaineFin: string | null } | null;
+  fenetres: { fenetre: string; reste: number | null; etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu"; reinit?: { relatif: string; heure: string; jour: string }; source: "auto" | "main"; origine: "barre" | "ecran" | "serveur" | "main"; majRelatif: string }[];
 };
 
 export type AccueilVue = {
@@ -88,4 +92,24 @@ export type AccueilVue = {
   idees: CarteVue[];
   archives: CarteVue[];
   quotas: QuotaVue[];
+};
+
+export type MomentVue = { texte: string; relatif: string };
+export type AnnonceVue = {
+  id: string;
+  produit: "claude" | "antigravity";
+  type: "fait" | "prevu" | "a_reclamer" | "prevision";
+  titre: string;
+  texte: string;
+  quand: MomentVue | null;
+  limite: MomentVue | null;
+  lien: string | null;
+  sources: string[];
+  uneSeuleSource: boolean;
+  comptes: { compteId: number; nom: string; courriel: string | null; reclame: boolean; arrive: boolean; ouvrir: string | null }[];
+};
+export type ResetsVue = {
+  bandeau: AnnonceVue[];
+  historique: AnnonceVue[];
+  sources: { nom: string; etat: "ok" | "injoignable" | "jamais"; depuis: string | null; majRelatif: string | null }[];
 };

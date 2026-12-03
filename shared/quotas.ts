@@ -45,3 +45,32 @@ export function lireSaisieQuota(reste: string, duree: string): { reste: number |
   const heures = d[2]?.startsWith("j") ? nombre * 24 : nombre;
   return { reste: valeur, revientDansHeures: heures };
 }
+
+/** Les fenêtres d'Antigravity, telles que lues dans le panneau « View Usage ». */
+export const FENETRES_GOOGLE = ["Gemini · 5 h", "Gemini · semaine", "Claude et GPT · 5 h", "Claude et GPT · semaine"] as const;
+
+export function fenetreValide(type: "claude" | "google", fenetre: string): boolean {
+  if (type === "google") return (FENETRES_GOOGLE as readonly string[]).includes(fenetre);
+  if (fenetre === "session" || fenetre === "semaine") return true;
+  const m = fenetre.match(/^semaine · (.+)$/);
+  return !!m && m[1].trim().length >= 1 && m[1].length <= 40;
+}
+
+type CompteFenetres = { id: number; type: string; fenetres: Record<string, VueQuota | undefined> };
+
+/** Le compte le plus libre de chaque famille : même règle que plusLibre (marge sur 5 h, puis sur la semaine). */
+export function plusLibreParFamille(comptes: CompteFenetres[]): { claude: number | null; gemini: number | null } {
+  const choisir = (type: string, cinqHeures: string, semaine: string) => plusLibre(
+    comptes.filter((c) => c.type === type).map((c) => ({ id: c.id, type: "claude", session: c.fenetres[cinqHeures], semaine: c.fenetres[semaine] })),
+  );
+  return { claude: choisir("claude", "session", "semaine"), gemini: choisir("google", "Gemini · 5 h", "Gemini · semaine") };
+}
+
+const DIX_MINUTES = 600_000;
+
+/** Un quota qui remonte nettement, avant son heure de retour prévue : signe d'un reset. */
+export function detecterRemontee(avant: { reste: number; reinit_le: string | null } | null, apresReste: number, maintenant: Date): boolean {
+  if (!avant || !avant.reinit_le) return false;
+  const prevu = new Date(avant.reinit_le).getTime();
+  return apresReste - avant.reste >= 20 && apresReste >= 90 && maintenant.getTime() < prevu - DIX_MINUTES;
+}

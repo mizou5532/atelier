@@ -1,0 +1,161 @@
+// Atelier – quotas : service d'arrière-plan.
+// Envoie à Atelier les chiffres lus à l'écran (avec ta session Atelier dans Chrome), garde tes sessions Claude sur ce Mac
+// et ouvre le bon compte quand tu cliques « Ouvrir » dans Atelier. Ne parle jamais à Google ni à Anthropic.
+importScripts("logique.js");
+const L = self.AtelierLogique;
+const ATELIER_PAR_DEFAUT = "https://atelier.hamzahlal86.workers.dev";
+
+const lire = async (cle, defaut) => (await chrome.storage.local.get(cle))[cle] ?? defaut;
+const ecrire = (cle, valeur) => chrome.storage.local.set({ [cle]: valeur });
+
+async function options() {
+  const o = await lire("options", {});
+  return { atelier: (o.atelier || ATELIER_PAR_DEFAUT).replace(/\/+$/, ""), jetonId: o.jetonId || "", jetonSecret: o.jetonSecret || "" };
+}
+
+async function noterEtat(changement) {
+  const etat = { ...(await lire("etat", {})), ...changement };
+  await ecrire("etat", etat);
+  const alerte = etat.atelier === "reconnecter" || etat.atelier === "erreur" || !!etat.googleInconnu;
+  await chrome.action.setBadgeText({ text: alerte ? "!" : "" });
+  if (alerte) await chrome.action.setBadgeBackgroundColor({ color: "#DC2626" });
+}
+
+async function envoyer(lecture) {
+  const cle = `${lecture.type}:${lecture.courriel}`;
+  const envois = await lire("envois", {});
+  const empreinte = L.empreinteLecture(lecture);
+  const maintenant = Date.now();
+  if (!L.doitEnvoyer(envois[cle], empreinte, maintenant)) return;
+  const o = await options();
+  const entetes = { "content-type": "application/json" };
+  if (o.jetonId && o.jetonSecret) { entetes["CF-Access-Client-Id"] = o.jetonId; entetes["CF-Access-Client-Secret"] = o.jetonSecret; }
+  const corps = { type: lecture.type, courriel: lecture.courriel, origine: "ecran", fenetres: lecture.fenetres };
+  if (lecture.type === "claude" && lecture.resetsDisponibles) corps.resetsDisponibles = lecture.resetsDisponibles;
+  let r;
+  try {
+    r = await fetch(`${o.atelier}/api/quotas/lecture`, { method: "POST", headers: entetes, body: JSON.stringify(corps), credentials: "include", redirect: "manual" });
+  } catch {
+    await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: "Atelier injoignable (réseau)." });
+    return;
+  }
+  if (r.type === "opaqueredirect" || r.status === 401 || r.status === 403 || (r.headers.get("content-type") || "").includes("text/html")) {
+    await noterEtat({ atelier: "reconnecter", atelierDepuis: maintenant, message: "Ouvre Atelier une fois pour te reconnecter (cadenas)." });
+    return;
+  }
+  if (r.status !== 204 && r.status !== 202) {
+    await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: `Atelier a refusé la lecture (${r.status}).` });
+    return;
+  }
+  envois[cle] = { empreinte, quand: maintenant };
+  await ecrire("envois", envois);
+  const lectures = await lire("lectures", {});
+  lectures[cle] = { quand: maintenant, fenetres: lecture.fenetres, associer: r.status === 202 };
+  await ecrire("lectures", lectures);
+  await noterEtat({ atelier: "ok", atelierDepuis: maintenant, message: r.status === 202 ? `Nouveau compte (${lecture.courriel}) : associe-le une fois dans Atelier, page Quotas.` : "" });
+}
+
+// --- Sessions Claude (sur ce Mac seulement) ---------------------------------------------------------------
+
+async function temoinsActuels() {
+  return L.temoinsDeSession(await chrome.cookies.getAll({ domain: "claude.ai" }));
+}
+
+const adresseTemoin = (t) => `https://${t.domain.replace(/^\./, "")}${t.path || "/"}`;
+
+async function retirerTemoins() {
+  for (const t of await temoinsActuels()) await chrome.cookies.remove({ url: adresseTemoin(t), name: t.name, storeId: t.storeId });
+}
+
+async function poserTemoins(temoins) {
+  for (const t of temoins) {
+    const d = { url: adresseTemoin(t), name: t.name, value: t.value, path: t.path, secure: t.secure, httpOnly: t.httpOnly, sameSite: t.sameSite };
+    if (!t.hostOnly) d.domain = t.domain;
+    if (!t.session && t.expirationDate) d.expirationDate = t.expirationDate;
+    await chrome.cookies.set(d);
+  }
+}
+
+async function garderSessionActive() {
+  const actif = await lire("claudeActif", null);
+  if (!actif) return;
+  const temoins = await temoinsActuels();
+  if (!temoins.length) return;
+  const sessions = await lire("sessionsClaude", {});
+  sessions[actif] = { temoins, gardeLe: Date.now() };
+  await ecrire("sessionsClaude", sessions);
+}
+
+async function ouvrirClaude(courriel, adresse) {
+  const actif = await lire("claudeActif", null);
+  if (actif === courriel) { await chrome.tabs.create({ url: adresse }); return; }
+  await garderSessionActive();
+  const sessions = await lire("sessionsClaude", {});
+  await retirerTemoins();
+  if (sessions[courriel]) {
+    await poserTemoins(sessions[courriel].temoins);
+    await ecrire("claudeActif", courriel);
+    for (const onglet of await chrome.tabs.query({ url: "https://claude.ai/*" })) await chrome.tabs.reload(onglet.id);
+    await chrome.tabs.create({ url: adresse });
+  } else {
+    await ecrire("claudeActif", null);
+    await noterEtat({ message: `Connecte-toi à ${courriel} une fois sur claude.ai : l'extension gardera la session pour les prochains changements.` });
+    await chrome.tabs.create({ url: "https://claude.ai/login" });
+  }
+}
+
+// --- Messages des pages ---------------------------------------------------------------------------------
+
+const vientDe = (expediteur, debut) => typeof expediteur.url === "string" && expediteur.url.startsWith(debut);
+
+async function traiter(m, expediteur) {
+  if (m.type === "compte-claude" && vientDe(expediteur, "https://claude.ai/")) {
+    await ecrire("claudeActif", m.courriel);
+    await garderSessionActive();
+    const enAttente = await lire("claudeEnAttente", null);
+    if (enAttente && Date.now() - enAttente.quand < 120_000) {
+      await ecrire("claudeEnAttente", null);
+      await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
+    }
+    return { ok: true };
+  }
+  if (m.type === "lecture" && m.source === "claude" && vientDe(expediteur, "https://claude.ai/")) {
+    const courriel = await lire("claudeActif", null);
+    if (!courriel) { await ecrire("claudeEnAttente", { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles }); return { ok: true }; }
+    await envoyer({ type: "claude", courriel, fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
+    return { ok: true };
+  }
+  if (m.type === "lecture" && m.source === "antigravity" && vientDe(expediteur, "https://antigravity.google.com/")) {
+    const courriel = m.courriel || (await lire("googleActif", null));
+    if (!courriel) { await ecrire("googleEnAttente", { quand: Date.now(), fenetres: m.fenetres }); await noterEtat({ googleInconnu: true }); return { ok: true }; }
+    if (m.courriel) await ecrire("googleActif", m.courriel);
+    await noterEtat({ googleInconnu: false });
+    await envoyer({ type: "google", courriel, fenetres: m.fenetres });
+    return { ok: true };
+  }
+  if (m.type === "ouvrir") {
+    const o = await options();
+    if (!vientDe(expediteur, `${o.atelier}/`)) return { ok: false };
+    if (m.compteType === "google") {
+      await ecrire("googleActif", m.courriel);
+      await chrome.tabs.create({ url: L.adresseCompteGoogle(m.courriel, m.adresse) });
+    } else {
+      await ouvrirClaude(m.courriel, m.adresse);
+    }
+    return { ok: true };
+  }
+  if (m.type === "compte-google-choisi" && !expediteur.tab) {
+    await ecrire("googleActif", m.courriel);
+    const enAttente = await lire("googleEnAttente", null);
+    await ecrire("googleEnAttente", null);
+    await noterEtat({ googleInconnu: false });
+    if (enAttente) await envoyer({ type: "google", courriel: m.courriel, fenetres: enAttente.fenetres });
+    return { ok: true };
+  }
+  return { ok: false };
+}
+
+chrome.runtime.onMessage.addListener((message, expediteur, repondre) => {
+  traiter(message, expediteur).then(repondre, (e) => repondre({ ok: false, erreur: String(e) }));
+  return true;
+});

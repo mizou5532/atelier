@@ -15,7 +15,7 @@ describe("base de données", () => {
       "mondroit-ca", "nba-app-BONNE-ESPOIR", "nba-betting-app", "pistes", "v0-MonDroit.ca", "v0-live-nba-scores",
     ]);
     const comptes = (await db.prepare("SELECT nom FROM comptes_ia ORDER BY ordre").all<{ nom: string }>()).results.map((r) => r.nom);
-    expect(comptes).toEqual(["Claude 1", "Claude 2", "Google (Antigravity)"]);
+    expect(comptes).toEqual(["Claude 1", "Claude 2", "Google 1", "Google 2"]);
     expect(await lireReglage(db, "seuil_endormi_jours")).toBe("30");
   });
 

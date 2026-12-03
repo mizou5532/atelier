@@ -1,4 +1,4 @@
-import type { AccueilVue, DetailVue } from "../shared/types";
+import type { AccueilVue, DetailVue, ResetsVue } from "../shared/types";
 
 async function appel<T>(chemin: string, init: { method?: string; corps?: unknown } = {}): Promise<T> {
   const r = await fetch(`/api${chemin}`, {
@@ -13,6 +13,11 @@ async function appel<T>(chemin: string, init: { method?: string; corps?: unknown
 
 export const api = {
   accueil: () => appel<AccueilVue>("/accueil"),
+  resets: () => appel<ResetsVue>("/resets"),
+  reclamer: (id: string, compteId: number, reclame: boolean) => appel(`/resets/${encodeURIComponent(id)}/reclame`, { method: "POST", corps: { compteId, reclame } }),
+  cleNotifications: () => appel<{ cle: string | null }>("/notifications/cle"),
+  abonner: (abonnement: unknown) => appel("/notifications/abonnement", { method: "POST", corps: abonnement }),
+  essaiNotification: () => appel("/notifications/essai", { method: "POST" }),
   projet: (id: number) => appel<DetailVue>(`/projets/${id}`),
   rafraichir: () => appel("/rafraichir", { method: "POST" }),
   creerProjet: (corps: { nom: string; statut?: "idee" | "en_cours"; notes?: string }) => appel<{ id: number }>("/projets", { method: "POST", corps }),
@@ -36,5 +41,5 @@ export const api = {
   ajouterJalon: (id: number, titre: string) => appel(`/projets/${id}/jalons`, { method: "POST", corps: { titre } }),
   modifierJalon: (jalonId: number, corps: { titre?: string; fait?: boolean }) => appel(`/jalons/${jalonId}`, { method: "PATCH", corps }),
   retirerJalon: (jalonId: number) => appel(`/jalons/${jalonId}`, { method: "DELETE" }),
-  associerCourriel: (courriel: string, compteId: number) => appel("/quotas/courriels", { method: "POST", corps: { courriel, compteId } }),
+  associerCourriel: (courriel: string, compteId: number, type: "claude" | "google" = "claude") => appel("/quotas/courriels", { method: "POST", corps: { courriel, compteId, type } }),
 };
