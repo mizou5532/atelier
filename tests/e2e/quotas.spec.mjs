@@ -6,34 +6,50 @@ let navigateur, site;
 before(async () => { navigateur = await chromium.launch(); site = await servir(); });
 after(async () => { await navigateur.close(); site.fermer(); });
 
+const f = (fenetre, reste, etat, origine, majRelatif, reinit) => ({ fenetre, reste, etat, source: origine === "main" ? "main" : "auto", origine, majRelatif, ...(reinit ? { reinit } : {}) });
 const QUOTAS = {
   quotas: [
-    { compteId: 1, nom: "Claude 1", type: "claude", plusLibre: false, fenetres: [
-      { fenetre: "session", reste: 60, etat: "normal", source: "auto", majRelatif: "il y a 12 min", reinit: { relatif: "dans 2 h", heure: "15 h 20", jour: "lun." } },
-      { fenetre: "semaine", reste: 38, etat: "normal", source: "auto", majRelatif: "il y a 12 min", reinit: { relatif: "dans 6 jours", heure: "9 h", jour: "lun." } }] },
-    { compteId: 2, nom: "Claude 2", type: "claude", plusLibre: true, fenetres: [
-      { fenetre: "session", reste: 100, etat: "plein", source: "auto", majRelatif: "il y a 4 h" },
-      { fenetre: "semaine", reste: 82, etat: "normal", source: "auto", majRelatif: "il y a 4 h", reinit: { relatif: "dans 3 jours", heure: "21 h", jour: "jeu." } }] },
-    { compteId: 3, nom: "Google (Antigravity)", type: "google", plusLibre: false, fenetres: [] },
+    { compteId: 1, nom: "Claude 1", type: "claude", plusLibre: false, etoile: null, courriel: "un@exemple.ca", ouvrir: "https://claude.ai/code", fenetres: [
+      f("session", 60, "normal", "barre", "il y a 12 min", { relatif: "dans 2 h", heure: "15 h 20", jour: "lun." }),
+      f("semaine", 38, "normal", "barre", "il y a 12 min", { relatif: "dans 6 jours", heure: "9 h", jour: "lun." })] },
+    { compteId: 2, nom: "Claude 2", type: "claude", plusLibre: true, etoile: "claude", courriel: null, ouvrir: "https://claude.ai/code", fenetres: [
+      f("session", 100, "plein", "ecran", "il y a 4 h"),
+      f("semaine", 82, "normal", "ecran", "il y a 4 h", { relatif: "dans 3 jours", heure: "21 h", jour: "jeu." })] },
+    { compteId: 3, nom: "Google 1", type: "google", plusLibre: true, etoile: "gemini", courriel: "g1@exemple.ca", ouvrir: "https://antigravity.google.com/remote", fenetres: [
+      f("Gemini · 5 h", 100, "plein", "ecran", "il y a 2 h"),
+      f("Gemini · semaine", 79, "normal", "ecran", "il y a 2 h", { relatif: "dans 5 jours", heure: "21 h", jour: "mar." })] },
+    { compteId: 4, nom: "Google 2", type: "google", plusLibre: false, etoile: null, courriel: null, ouvrir: "https://antigravity.google.com/remote", fenetres: [] },
   ],
-  aAssocier: ["nouveau@exemple.ca"], courriels: [],
+  aAssocier: [{ courriel: "nouveau@exemple.ca", type: "claude" }, { courriel: "g2@exemple.ca", type: "google" }], courriels: [],
 };
 
-test("page Quotas : comptes, plus libre, saisie Google, association", async () => {
+test("page Quotas : quatre comptes, groupes, deux étoiles, Ouvrir, saisie et association", async () => {
   const { page, envois, fermer } = await ouvrir(navigateur, `${site.url}/quotas`, { reponses: { "GET /api/quotas": QUOTAS } });
   await page.getByRole("heading", { name: "Quotas IA" }).waitFor();
-  assert.ok(await page.getByText("★ Le plus libre maintenant : Claude 2").isVisible());
-  assert.ok(await page.getByText("reste 38 %").isVisible());
-  assert.ok(await page.getByText("réinitialisée, pleine").isVisible());
-  const google = page.locator("section", { hasText: "Google (Antigravity)" });
-  await google.getByLabel("Modèle").fill("Gemini Pro");
-  await google.getByLabel("Il reste (%)").fill("60");
-  await google.getByLabel("Revient dans (heures)").fill("3");
-  await google.getByRole("button", { name: "Enregistrer" }).click();
+  assert.ok(await page.getByText("★ Pour Claude : Claude 2 · ★ Pour Gemini : Google 1").isVisible());
+  const g1 = page.locator("section", { has: page.getByRole("heading", { name: "Google 1" }) });
+  assert.ok(await g1.locator(".quota-texte").getByText("Gemini · semaine").isVisible());
+  assert.ok(await g1.getByText("reste 79 %", { exact: false }).isVisible());
+  assert.ok(await g1.getByText("lu à l'écran · il y a 2 h").first().isVisible());
+  assert.equal(await g1.getByRole("link", { name: "Ouvrir" }).getAttribute("href"), "https://antigravity.google.com/remote");
+  assert.ok(await page.locator("section", { has: page.getByRole("heading", { name: "Claude 1" }) }).getByText("barre d'état · il y a 12 min").first().isVisible());
+  assert.ok(await page.getByText("réinitialisée, pleine").first().isVisible());
+  // Saisie à la main pour Google : une liste des 4 fenêtres d'Antigravity.
+  const g2 = page.locator("section", { has: page.getByRole("heading", { name: "Google 2" }) });
+  assert.equal(await g2.getByLabel("Fenêtre").locator("option").count(), 4);
+  await g2.getByLabel("Fenêtre").selectOption("Gemini · semaine");
+  await g2.getByLabel("Il reste (%)").fill("60");
+  await g2.getByLabel("Revient dans (heures)").fill("3");
+  await g2.getByRole("button", { name: "Enregistrer" }).click();
+  // Association : un courriel Google ne propose que les comptes Google.
+  const choixGoogle = page.getByLabel("Compte pour g2@exemple.ca");
+  assert.deepEqual(await choixGoogle.locator("option").allTextContents(), ["Choisir…", "Google 1", "Google 2"]);
+  await choixGoogle.selectOption("4");
   await page.getByLabel("Compte pour nouveau@exemple.ca").selectOption("1");
   await page.waitForTimeout(150);
-  assert.ok(envois.some((e) => e.chemin === "/api/quotas/main" && e.corps.compteId === 3 && e.corps.fenetre === "Gemini Pro" && e.corps.reste === 60 && e.corps.revientDansHeures === 3));
-  assert.ok(envois.some((e) => e.chemin === "/api/quotas/courriels" && e.corps.courriel === "nouveau@exemple.ca" && e.corps.compteId === 1));
+  assert.ok(envois.some((e) => e.chemin === "/api/quotas/main" && e.corps.compteId === 4 && e.corps.fenetre === "Gemini · semaine" && e.corps.reste === 60 && e.corps.revientDansHeures === 3));
+  assert.ok(envois.some((e) => e.chemin === "/api/quotas/courriels" && e.corps.courriel === "g2@exemple.ca" && e.corps.compteId === 4 && e.corps.type === "google"));
+  assert.ok(envois.some((e) => e.chemin === "/api/quotas/courriels" && e.corps.courriel === "nouveau@exemple.ca" && e.corps.compteId === 1 && e.corps.type === "claude"));
   await fermer();
 });
 
@@ -43,5 +59,7 @@ test("bulles de l'accueil", async () => {
   const { page, fermer } = await ouvrir(navigateur, site.url, { accueil: a });
   await page.getByText("Claude 2 · reste 82 % ★").waitFor();
   assert.ok(await page.getByText("Claude 1 · reste 38 %").isVisible());
+  assert.ok(await page.getByText("Google 1 · reste 79 % ★").isVisible());
+  assert.ok(await page.getByText("Google 2 · —").isVisible());
   await fermer();
 });

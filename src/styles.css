@@ -101,6 +101,8 @@ select, input, textarea { min-height: 40px; border-radius: 12px; border: 1px sol
 .bandeau.libre { background: #ECFDF5; color: #065F46; }
 .quota.libre { border: 2px solid #10B981; }
 .quota-nom { color: var(--encre) !important; font-size: 18px !important; }
+.quota-entete { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.quota-entete .bouton-doux { margin-left: auto; }
 .quota-ligne { display: flex; flex-direction: column; gap: 6px; }
 .quota-texte { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; flex-wrap: wrap; }
 .mini-note { font-size: 12px; margin-top: -10px; }

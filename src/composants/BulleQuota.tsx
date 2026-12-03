@@ -4,8 +4,9 @@ import { LienInterne } from "./Lien";
 const TEINTES = { libre: { fond: "#ECFDF5", fort: "#10B981", texte: "#065F46" }, normal: { fond: "#EFF6FF", fort: "#3B82F6", texte: "#1E3A8A" }, bas: { fond: "#FFF7ED", fort: "#FB923C", texte: "#7C2D12" } };
 
 export function resume(q: QuotaVue): { titre: string; detail: string; teinte: keyof typeof TEINTES } {
-  const principale = q.fenetres.find((f) => f.fenetre === "semaine") ?? q.fenetres[0];
-  const session = q.fenetres.find((f) => f.fenetre === "session");
+  const [nomSemaine, nomSession] = q.type === "google" ? ["Gemini · semaine", "Gemini · 5 h"] : ["semaine", "session"];
+  const principale = q.fenetres.find((f) => f.fenetre === nomSemaine) ?? q.fenetres[0];
+  const session = q.fenetres.find((f) => f.fenetre === nomSession);
   if (!principale) return { titre: `${q.nom} · —`, detail: "pas encore de chiffres", teinte: "normal" };
   const reste = principale.etat === "bloque" ? "bloqué" : principale.etat === "plein" ? "plein" : principale.reste === null ? "—" : `reste ${principale.reste} %`;
   const quand = principale.reinit ? `revient ${principale.reinit.jour} ${principale.reinit.heure}` : "";
@@ -17,7 +18,8 @@ export function resume(q: QuotaVue): { titre: string; detail: string; teinte: ke
 export function BulleQuota({ quota }: { quota: QuotaVue }) {
   const r = resume(quota);
   const t = TEINTES[r.teinte];
-  const lettres = quota.type === "google" ? "G" : quota.nom.replace(/\D/g, "") ? `C${quota.nom.replace(/\D/g, "")}` : quota.nom.slice(0, 2).toUpperCase();
+  const chiffre = quota.nom.replace(/\D/g, "");
+  const lettres = quota.type === "google" ? `G${chiffre}` : chiffre ? `C${chiffre}` : quota.nom.slice(0, 2).toUpperCase();
   return (
     <LienInterne vers="/quotas" className="bulle" style={{ background: t.fond }}>
       <span className="bulle-pastille" aria-hidden="true" style={{ background: t.fort }}>{lettres}</span>

@@ -34,5 +34,5 @@ export const api = {
   ajouterJalon: (id: number, titre: string) => appel(`/projets/${id}/jalons`, { method: "POST", corps: { titre } }),
   modifierJalon: (jalonId: number, corps: { titre?: string; fait?: boolean }) => appel(`/jalons/${jalonId}`, { method: "PATCH", corps }),
   retirerJalon: (jalonId: number) => appel(`/jalons/${jalonId}`, { method: "DELETE" }),
-  associerCourriel: (courriel: string, compteId: number) => appel("/quotas/courriels", { method: "POST", corps: { courriel, compteId } }),
+  associerCourriel: (courriel: string, compteId: number, type: "claude" | "google" = "claude") => appel("/quotas/courriels", { method: "POST", corps: { courriel, compteId, type } }),
 };
