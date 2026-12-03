@@ -11,7 +11,8 @@ import { certificatsAccess, verifierJetonAcces, type ChercherCertificats } from 
 export type Dependances = { certificats: ChercherCertificats };
 export type Contexte = { Bindings: Env; Variables: { identite: "proprietaire" | "service" } };
 
-const ROUTE_SERVICE = "/api/quotas/claude";
+/** Les seules routes que le jeton de service « atelier-quotas » peut appeler : écrire des chiffres de quota. */
+const ROUTES_SERVICE = new Set(["/api/quotas/claude", "/api/quotas/lecture"]);
 
 export function creerApp(deps: Dependances = { certificats: certificatsAccess }) {
   const app = new Hono<Contexte>();
@@ -32,7 +33,7 @@ export function creerApp(deps: Dependances = { certificats: certificatsAccess })
       return suite();
     }
     if (verdict.service && ACCES_SERVICE_ID && verdict.service === ACCES_SERVICE_ID
-        && c.req.method === "POST" && c.req.path === ROUTE_SERVICE) {
+        && c.req.method === "POST" && ROUTES_SERVICE.has(c.req.path)) {
       c.set("identite", "service");
       return suite();
     }

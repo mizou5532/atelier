@@ -46,11 +46,11 @@ describe("plusLibre", () => {
 
 describe("routes des quotas", () => {
   beforeEach(async () => {
-    await db.batch([db.prepare("DELETE FROM quotas"), db.prepare("DELETE FROM courriels_claude")]);
+    await db.batch([db.prepare("DELETE FROM quotas"), db.prepare("DELETE FROM courriels_ia"), db.prepare("DELETE FROM remontees")]);
   });
 
   it("entrée Claude par le jeton de service", async () => {
-    await db.prepare("INSERT INTO courriels_claude (courriel, compte_id) VALUES ('deux@exemple.ca', 2)").run();
+    await db.prepare("INSERT INTO courriels_ia (courriel, type, compte_id) VALUES ('deux@exemple.ca', 'claude', 2)").run();
     const r = await api("/api/quotas/claude", { method: "POST", charge: { common_name: "service-test.access" }, corps: {
       courriel: "deux@exemple.ca", session: { utilise_pct: 40, reinit_le: 1795450000 }, semaine: { utilise_pct: 18, reinit_le: 1795700000 },
     } });
@@ -63,7 +63,7 @@ describe("routes des quotas", () => {
     const r = await api("/api/quotas/claude", { method: "POST", charge: { common_name: "service-test.access" }, corps: { courriel: "nouveau@exemple.ca", session: { utilise_pct: 5, reinit_le: 1795450000 } } });
     expect(r.status).toBe(202);
     const a = (await (await api("/api/quotas")).json()) as any;
-    expect(a.aAssocier).toEqual(["nouveau@exemple.ca"]);
+    expect(a.aAssocier).toEqual([{ courriel: "nouveau@exemple.ca", type: "claude" }]);
     await api("/api/quotas/courriels", { method: "POST", corps: { courriel: "nouveau@exemple.ca", compteId: 1 } });
     expect(((await (await api("/api/quotas")).json()) as any).aAssocier).toEqual([]);
   });
@@ -88,7 +88,7 @@ describe("routes des quotas", () => {
   });
 
   it("l'accueil montre les quotas et le plus libre", async () => {
-    await db.prepare("INSERT INTO courriels_claude (courriel, compte_id) VALUES ('deux@exemple.ca', 2)").run();
+    await db.prepare("INSERT INTO courriels_ia (courriel, type, compte_id) VALUES ('deux@exemple.ca', 'claude', 2)").run();
     const futur = Math.floor(Date.now() / 1000) + 3600;
     await api("/api/quotas/claude", { method: "POST", charge: { common_name: "service-test.access" }, corps: { courriel: "deux@exemple.ca", session: { utilise_pct: 10, reinit_le: futur }, semaine: { utilise_pct: 20, reinit_le: futur + 86400 } } });
     const a = (await (await api("/api/accueil")).json()) as any;

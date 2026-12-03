@@ -51,3 +51,75 @@ describe("étoiles et fenêtres", () => {
     expect(fenetreValide("claude", `semaine · ${"x".repeat(41)}`)).toBe(false);
   });
 });
+
+import { beforeEach } from "vitest";
+import { api } from "./aide";
+
+const SERVICE = { common_name: "service-test.access" };
+const lire = (corps: unknown) => api("/api/quotas/lecture", { method: "POST", charge: SERVICE, corps });
+
+describe("entrée des lectures à l'écran", () => {
+  beforeEach(async () => {
+    await db.batch([db.prepare("DELETE FROM quotas"), db.prepare("DELETE FROM courriels_ia"), db.prepare("DELETE FROM remontees")]);
+  });
+
+  it("lecture Google par le jeton de service", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)").run();
+    const r = await lire({ type: "google", courriel: "G1@exemple.ca", origine: "ecran",
+      fenetres: [{ fenetre: "Gemini · semaine", reste: 79, reinit_le: 1765300000 }, { fenetre: "Gemini · 5 h", reste: 100, reinit_le: null }] });
+    expect(r.status).toBe(204);
+    const l = (await db.prepare("SELECT fenetre, utilise_pct, reinit_le, origine, source FROM quotas WHERE compte_id = 3 ORDER BY fenetre").all()).results;
+    expect(l).toEqual([
+      { fenetre: "Gemini · 5 h", utilise_pct: 0, reinit_le: null, origine: "ecran", source: "auto" },
+      { fenetre: "Gemini · semaine", utilise_pct: 21, reinit_le: new Date(1765300000 * 1000).toISOString(), origine: "ecran", source: "auto" },
+    ]);
+  });
+
+  it("courriel inconnu → 202 et à associer, une seule fois", async () => {
+    const corps = { type: "google", courriel: "inconnu@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "Gemini · 5 h", reste: 50, reinit_le: null }] };
+    expect((await lire(corps)).status).toBe(202);
+    expect((await lire(corps)).status).toBe(202);
+    const q = (await (await api("/api/quotas")).json()) as any;
+    expect(q.aAssocier).toEqual([{ courriel: "inconnu@exemple.ca", type: "google" }]);
+    await api("/api/quotas/courriels", { method: "POST", corps: { courriel: "inconnu@exemple.ca", compteId: 4, type: "google" } });
+    expect((await lire(corps)).status).toBe(204);
+  });
+
+  it("fenêtre inventée → 400, rien d'écrit", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)").run();
+    const r = await lire({ type: "google", courriel: "g1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "Bidon", reste: 10, reinit_le: null }] });
+    expect(r.status).toBe(400);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM quotas").first<any>()).n).toBe(0);
+  });
+
+  it("jeton de service refusé ailleurs que sur les entrées de quotas", async () => {
+    const r = await api("/api/quotas/main", { method: "POST", charge: SERVICE, corps: { compteId: 3, fenetre: "Gemini · 5 h", reste: 60, revientDansHeures: 3 } });
+    expect(r.status).toBe(403);
+    expect((await api("/api/quotas", { charge: SERVICE })).status).toBe(403);
+  });
+
+  it("remontée notée quand un quota revient avant l'heure prévue", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
+    const dansDeuxHeures = Math.floor(Date.now() / 1000) + 7200;
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 30, reinit_le: dansDeuxHeures }] });
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 100, reinit_le: dansDeuxHeures + 7 * 86400 }] });
+    const r = (await db.prepare("SELECT compte_id, fenetre, avant_reste, apres_reste FROM remontees").all()).results;
+    expect(r).toEqual([{ compte_id: 1, fenetre: "semaine", avant_reste: 30, apres_reste: 100 }]);
+  });
+
+  it("vue des quotas : étoiles, adresse d'ouverture, origine", async () => {
+    await db.batch([
+      db.prepare("INSERT INTO courriels_ia VALUES ('c2@exemple.ca', 'claude', 2)"),
+      db.prepare("INSERT INTO courriels_ia VALUES ('g1@exemple.ca', 'google', 3)"),
+    ]);
+    const futur = Math.floor(Date.now() / 1000) + 3600;
+    await lire({ type: "claude", courriel: "c2@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "session", reste: 90, reinit_le: futur }, { fenetre: "semaine", reste: 60, reinit_le: futur + 86400 }] });
+    await lire({ type: "google", courriel: "g1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "Gemini · 5 h", reste: 100, reinit_le: null }, { fenetre: "Gemini · semaine", reste: 79, reinit_le: futur }] });
+    const q = ((await (await api("/api/quotas")).json()) as any).quotas;
+    const parNom = (n: string) => q.find((x: any) => x.nom === n);
+    expect(parNom("Claude 2")).toMatchObject({ etoile: "claude", plusLibre: true, courriel: "c2@exemple.ca", ouvrir: "https://claude.ai/code" });
+    expect(parNom("Google 1")).toMatchObject({ etoile: "gemini", ouvrir: "https://antigravity.google.com/remote" });
+    expect(parNom("Google 1").fenetres.find((f: any) => f.fenetre === "Gemini · semaine")).toMatchObject({ reste: 79, origine: "ecran" });
+    expect(parNom("Claude 1")).toMatchObject({ etoile: null, plusLibre: false, courriel: null });
+  });
+});

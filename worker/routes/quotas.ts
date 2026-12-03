@@ -2,12 +2,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Contexte } from "../index";
 import type { QuotaVue } from "../../shared/types";
-import { plusLibre, vueQuota, type VueQuota } from "../../shared/quotas";
+import { detecterRemontee, fenetreValide, plusLibreParFamille, vueQuota, type VueQuota } from "../../shared/quotas";
 import { relatif } from "../../shared/temps";
 import { corps, invalide } from "./outils";
 
-type Compte = { id: number; nom: string; type: "claude" | "google" | "autre"; ordre: number };
-type Ligne = { compte_id: number; fenetre: string; utilise_pct: number | null; bloque: number; reinit_le: string | null; maj_le: string; source: "auto" | "main" };
+type Compte = { id: number; nom: string; type: "claude" | "google" | "autre"; ordre: number; ouvrir: string | null };
+type Ligne = { compte_id: number; fenetre: string; utilise_pct: number | null; bloque: number; reinit_le: string | null; maj_le: string; source: "auto" | "main"; origine: QuotaVue["fenetres"][number]["origine"] | null };
 
 export async function construireQuotas(db: D1Database, maintenant: Date): Promise<QuotaVue[]> {
   const comptes = (await db.prepare("SELECT * FROM comptes_ia ORDER BY ordre").all<Compte>()).results;
@@ -17,17 +17,46 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
       .sort((a, b) => (a.fenetre === "session" ? -1 : b.fenetre === "session" ? 1 : a.fenetre.localeCompare(b.fenetre)));
     return { compte: c, fenetres: siennes.map((l) => ({ ligne: l, vue: vueQuota(l, maintenant) })) };
   });
-  const libre = plusLibre(vues.map((v) => ({
+  const etoiles = plusLibreParFamille(vues.map((v) => ({
     id: v.compte.id, type: v.compte.type,
-    session: v.fenetres.find((f) => f.ligne.fenetre === "session")?.vue,
-    semaine: v.fenetres.find((f) => f.ligne.fenetre === "semaine")?.vue,
+    fenetres: Object.fromEntries(v.fenetres.map((f) => [f.ligne.fenetre, f.vue])),
   })));
-  return vues.map((v) => ({
-    compteId: v.compte.id, nom: v.compte.nom, type: v.compte.type, plusLibre: v.compte.id === libre,
-    fenetres: v.fenetres.map(({ ligne, vue }: { ligne: Ligne; vue: VueQuota }) => ({
-      fenetre: ligne.fenetre, reste: vue.reste, etat: vue.etat, reinit: vue.reinit, source: ligne.source, majRelatif: relatif(ligne.maj_le, maintenant),
-    })),
-  }));
+  const courriels = (await db.prepare("SELECT courriel, compte_id FROM courriels_ia WHERE compte_id IS NOT NULL ORDER BY courriel").all<{ courriel: string; compte_id: number }>()).results;
+  return vues.map((v) => {
+    const etoile = etoiles.claude === v.compte.id ? "claude" as const : etoiles.gemini === v.compte.id ? "gemini" as const : null;
+    return {
+      compteId: v.compte.id, nom: v.compte.nom, type: v.compte.type, plusLibre: etoile !== null, etoile,
+      courriel: courriels.find((x) => x.compte_id === v.compte.id)?.courriel ?? null, ouvrir: v.compte.ouvrir,
+      fenetres: v.fenetres.map(({ ligne, vue }: { ligne: Ligne; vue: VueQuota }) => ({
+        fenetre: ligne.fenetre, reste: vue.reste, etat: vue.etat, reinit: vue.reinit, source: ligne.source,
+        origine: ligne.origine ?? (ligne.source === "main" ? "main" : "barre"), majRelatif: relatif(ligne.maj_le, maintenant),
+      })),
+    };
+  });
+}
+
+/** Écrit une fenêtre lue automatiquement, et note une remontée si le quota revient avant son heure prévue. */
+export async function ecrireFenetre(db: D1Database, compteId: number, fenetre: string, utilisePct: number, reinitLe: string | null, origine: string, maintenant: Date): Promise<void> {
+  const avant = await db.prepare("SELECT utilise_pct, bloque, reinit_le FROM quotas WHERE compte_id = ? AND fenetre = ?").bind(compteId, fenetre)
+    .first<{ utilise_pct: number | null; bloque: number; reinit_le: string | null }>();
+  const resteAvant = avant ? (avant.bloque ? 0 : avant.utilise_pct === null ? null : Math.round(100 - avant.utilise_pct)) : null;
+  const resteApres = Math.round(100 - utilisePct);
+  const maj = maintenant.toISOString();
+  const ecritures = [db.prepare(
+    `INSERT INTO quotas (compte_id, fenetre, utilise_pct, bloque, reinit_le, maj_le, source, origine) VALUES (?, ?, ?, 0, ?, ?, 'auto', ?)
+     ON CONFLICT(compte_id, fenetre) DO UPDATE SET utilise_pct = excluded.utilise_pct, bloque = 0, reinit_le = excluded.reinit_le, maj_le = excluded.maj_le, source = 'auto', origine = excluded.origine`,
+  ).bind(compteId, fenetre, utilisePct, reinitLe, maj, origine)];
+  if (resteAvant !== null && detecterRemontee({ reste: resteAvant, reinit_le: avant!.reinit_le }, resteApres, maintenant)) {
+    ecritures.push(db.prepare("INSERT INTO remontees (compte_id, fenetre, avant_reste, apres_reste, le) VALUES (?, ?, ?, ?, ?)").bind(compteId, fenetre, resteAvant, resteApres, maj));
+  }
+  await db.batch(ecritures);
+}
+
+/** Cherche le compte d'un courriel; un courriel nouveau est noté « à associer ». */
+async function compteDuCourriel(db: D1Database, courriel: string, type: "claude" | "google"): Promise<number | null> {
+  const lien = await db.prepare("SELECT compte_id FROM courriels_ia WHERE courriel = ? AND type = ?").bind(courriel, type).first<{ compte_id: number | null }>();
+  if (!lien) await db.prepare("INSERT INTO courriels_ia (courriel, type, compte_id) VALUES (?, ?, NULL)").bind(courriel, type).run();
+  return lien?.compte_id ?? null;
 }
 
 export const routesQuotas = new Hono<Contexte>();
@@ -37,18 +66,29 @@ const fenetreClaude = z.object({ utilise_pct: z.number().min(0).max(100), reinit
 routesQuotas.post("/quotas/claude", async (c) => {
   const b = await corps(c, z.object({ courriel: z.string().email().max(200), session: fenetreClaude.optional(), semaine: fenetreClaude.optional() }).strict());
   if (!b) return invalide(c);
-  const db = c.env.DB;
-  const courriel = b.courriel.toLowerCase();
-  const lien = await db.prepare("SELECT compte_id FROM courriels_claude WHERE courriel = ?").bind(courriel).first<{ compte_id: number | null }>();
-  if (!lien) await db.prepare("INSERT INTO courriels_claude (courriel, compte_id) VALUES (?, NULL)").bind(courriel).run();
-  if (!lien?.compte_id) return c.body(null, 202);
-  const maj = new Date().toISOString();
-  const ecrire = (fenetre: string, f: z.infer<typeof fenetreClaude>) => db.prepare(
-    `INSERT INTO quotas (compte_id, fenetre, utilise_pct, bloque, reinit_le, maj_le, source) VALUES (?, ?, ?, 0, ?, ?, 'auto')
-     ON CONFLICT(compte_id, fenetre) DO UPDATE SET utilise_pct = excluded.utilise_pct, bloque = 0, reinit_le = excluded.reinit_le, maj_le = excluded.maj_le, source = 'auto'`,
-  ).bind(lien.compte_id, fenetre, f.utilise_pct, new Date(f.reinit_le * 1000).toISOString(), maj);
-  const ecritures = [b.session && ecrire("session", b.session), b.semaine && ecrire("semaine", b.semaine)].filter(Boolean) as D1PreparedStatement[];
-  if (ecritures.length) await db.batch(ecritures);
+  const compteId = await compteDuCourriel(c.env.DB, b.courriel.toLowerCase(), "claude");
+  if (!compteId) return c.body(null, 202);
+  const maintenant = new Date();
+  for (const [fenetre, f] of [["session", b.session], ["semaine", b.semaine]] as const) {
+    if (f) await ecrireFenetre(c.env.DB, compteId, fenetre, f.utilise_pct, new Date(f.reinit_le * 1000).toISOString(), "barre", maintenant);
+  }
+  return c.body(null, 204);
+});
+
+const fenetreLue = z.object({ fenetre: z.string().min(1).max(60), reste: z.number().min(0).max(100), reinit_le: z.number().int().positive().nullable() }).strict();
+
+routesQuotas.post("/quotas/lecture", async (c) => {
+  const b = await corps(c, z.object({
+    type: z.enum(["claude", "google"]), courriel: z.string().email().max(200), origine: z.enum(["ecran", "serveur"]),
+    fenetres: z.array(fenetreLue).min(1).max(8),
+  }).strict());
+  if (!b || b.fenetres.some((f) => !fenetreValide(b.type, f.fenetre))) return invalide(c);
+  const compteId = await compteDuCourriel(c.env.DB, b.courriel.toLowerCase(), b.type);
+  if (!compteId) return c.body(null, 202);
+  const maintenant = new Date();
+  for (const f of b.fenetres) {
+    await ecrireFenetre(c.env.DB, compteId, f.fenetre, 100 - f.reste, f.reinit_le === null ? null : new Date(f.reinit_le * 1000).toISOString(), b.origine, maintenant);
+  }
   return c.body(null, 204);
 });
 
@@ -68,19 +108,19 @@ routesQuotas.post("/quotas/main", async (c) => {
 });
 
 routesQuotas.post("/quotas/courriels", async (c) => {
-  const b = await corps(c, z.object({ courriel: z.string().email(), compteId: z.number().int() }).strict());
+  const b = await corps(c, z.object({ courriel: z.string().email(), compteId: z.number().int(), type: z.enum(["claude", "google"]).default("claude") }).strict());
   if (!b) return invalide(c);
-  await c.env.DB.prepare("INSERT INTO courriels_claude (courriel, compte_id) VALUES (?, ?) ON CONFLICT(courriel) DO UPDATE SET compte_id = excluded.compte_id")
-    .bind(b.courriel.toLowerCase(), b.compteId).run();
+  await c.env.DB.prepare("INSERT INTO courriels_ia (courriel, type, compte_id) VALUES (?, ?, ?) ON CONFLICT(courriel, type) DO UPDATE SET compte_id = excluded.compte_id")
+    .bind(b.courriel.toLowerCase(), b.type, b.compteId).run();
   return c.body(null, 204);
 });
 
 routesQuotas.get("/quotas", async (c) => {
   const db = c.env.DB;
-  const courriels = (await db.prepare("SELECT courriel, compte_id FROM courriels_claude ORDER BY courriel").all<{ courriel: string; compte_id: number | null }>()).results;
+  const courriels = (await db.prepare("SELECT courriel, type, compte_id FROM courriels_ia ORDER BY courriel").all<{ courriel: string; type: "claude" | "google"; compte_id: number | null }>()).results;
   return c.json({
     quotas: await construireQuotas(db, new Date()),
-    aAssocier: courriels.filter((x) => x.compte_id === null).map((x) => x.courriel),
-    courriels: courriels.filter((x) => x.compte_id !== null).map((x) => ({ courriel: x.courriel, compteId: x.compte_id })),
+    aAssocier: courriels.filter((x) => x.compte_id === null).map((x) => ({ courriel: x.courriel, type: x.type })),
+    courriels: courriels.filter((x) => x.compte_id !== null).map((x) => ({ courriel: x.courriel, type: x.type, compteId: x.compte_id })),
   });
 });

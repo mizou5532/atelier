@@ -72,7 +72,10 @@ export type QuotaVue = {
   nom: string;
   type: "claude" | "google" | "autre";
   plusLibre: boolean;
-  fenetres: { fenetre: string; reste: number | null; etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu"; reinit?: { relatif: string; heure: string; jour: string }; source: "auto" | "main"; majRelatif: string }[];
+  etoile: "claude" | "gemini" | null;
+  courriel: string | null;
+  ouvrir: string | null;
+  fenetres: { fenetre: string; reste: number | null; etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu"; reinit?: { relatif: string; heure: string; jour: string }; source: "auto" | "main"; origine: "barre" | "ecran" | "serveur" | "main"; majRelatif: string }[];
 };
 
 export type AccueilVue = {
