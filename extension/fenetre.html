@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<title>Atelier – quotas</title>
+<style>
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 14px; width: 320px; color: #111827; background: #fff; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 14px 0 4px; color: #4B5563; text-transform: uppercase; letter-spacing: .03em; }
+  .etat { padding: 8px 10px; border-radius: 10px; background: #ECFDF5; color: #065F46; }
+  .etat.alerte { background: #FEF2F2; color: #991B1B; }
+  ul { margin: 0; padding-left: 18px; }
+  .discret { color: #6B7280; font-size: 12px; }
+  button, a.bouton { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #D1D5DB; background: #F9FAFB; cursor: pointer; color: inherit; text-decoration: none; display: inline-block; margin-top: 6px; }
+  input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #D1D5DB; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #111827; color: #F9FAFB; }
+    .etat { background: #064E3B; color: #D1FAE5; } .etat.alerte { background: #7F1D1D; color: #FEE2E2; }
+    button, a.bouton, input { background: #1F2937; border-color: #374151; color: #F9FAFB; }
+    .discret, h2 { color: #9CA3AF; }
+  }
+</style>
+</head>
+<body>
+  <h1>Atelier – quotas</h1>
+  <p id="etat" class="etat">…</p>
+  <div id="google" hidden>
+    <h2>Compte Google ouvert dans Antigravity</h2>
+    <p class="discret">Je n'arrive pas à lire le courriel du compte sur la page. Écris-le une fois :</p>
+    <input id="courrielGoogle" type="email" placeholder="ton.compte@gmail.com" aria-label="Courriel du compte Google">
+    <button id="choisirGoogle" type="button">C'est ce compte</button>
+  </div>
+  <h2>Dernières lectures</h2>
+  <ul id="lectures"><li class="discret">Ouvre ta page Usage sur claude.ai, ou « View Usage » dans Antigravity.</li></ul>
+  <h2>Sessions Claude gardées sur ce Mac</h2>
+  <ul id="sessions"><li class="discret">Aucune pour l'instant.</li></ul>
+  <a id="ouvrirAtelier" class="bouton" href="#" target="_blank">Ouvrir Atelier</a>
+  <a class="bouton" href="options.html" target="_blank">Options</a>
+  <script src="fenetre.js"></script>
+</body>
+</html>
