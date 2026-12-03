@@ -51,6 +51,7 @@ CREATE TABLE annonces_reset (
 CREATE TABLE sources_reset (
   nom TEXT PRIMARY KEY,
   empreinte TEXT,
+  analyse_le TEXT,
   derniere_reussite TEXT,
   erreur TEXT,
   erreur_depuis TEXT

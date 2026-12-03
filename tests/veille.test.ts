@@ -75,6 +75,15 @@ describe("veille des resets", () => {
     expect(appels.filter((u) => u.includes("generativelanguage"))).toHaveLength(1);
   });
 
+  it("une page texte qui change à chaque passage n'est relue par l'IA qu'une fois par heure", async () => {
+    let n = 0;
+    const { f, appels } = faux({ ...pagesNormales(), "https://agy-resets.com": () => new Response(`<p>Dernier reset il y a ${++n} min</p>`) });
+    for (let i = 0; i < 4; i++) await veillerResets(env, new Date(M.getTime() + i * 900_000), f, SOURCES); // 4 passages en 45 min
+    expect(appels.filter((u) => u.includes("generativelanguage"))).toHaveLength(1);
+    await veillerResets(env, new Date(M.getTime() + 3_600_000), f, SOURCES); // une heure plus tard
+    expect(appels.filter((u) => u.includes("generativelanguage"))).toHaveLength(2);
+  });
+
   it("une annonce lue par l'IA sur une page texte", async () => {
     const reponse = [{ type: "fait", annonce_le: "2026-12-03T15:00:00Z", reset_le: "2026-12-03T15:00:00Z", limite_le: null, portee: [], lien: "https://x.com/_mohansolo/status/7", texte: "Gemini quotas reset for everyone" }];
     const { f } = faux({ ...pagesNormales([]), gemini: () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reponse) }] } }] })) });

@@ -20,6 +20,8 @@ export const SOURCES_RESET: readonly SourceReset[] = [
 const NOM_PRODUIT = { claude: "Claude", antigravity: "Antigravity" } as const;
 const TYPE_COMPTE = { claude: "claude", antigravity: "google" } as const;
 const HEURE = 3_600_000;
+/** Une page en texte n'est analysée par l'IA qu'une fois par heure au plus (la clé Gemini sert aussi aux résumés et aux logos). */
+const PAUSE_IA = HEURE;
 
 type Compte = { id: number; nom: string; type: string; forfait: string };
 type LigneAnnonce = {
@@ -38,19 +40,20 @@ async function empreinte(texte: string): Promise<string> {
 }
 
 /** Lit une source. Renvoie les annonces trouvées (null si la page n'a pas changé), ou lance une erreur. */
-async function lireSource(env: Env, s: SourceReset, empreinteAvant: string | null, maintenant: Date, f: typeof fetch): Promise<{ annonces: Annonce[]; empreinte: string | null }> {
+async function lireSource(env: Env, s: SourceReset, empreinteAvant: string | null, analyseLe: string | null, maintenant: Date, f: typeof fetch): Promise<{ annonces: Annonce[]; empreinte: string | null; analyse: boolean }> {
   const r = await f(s.url, { headers: { accept: s.format === "claude-resets" ? "application/json" : "text/html" }, signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   if (s.format === "claude-resets") {
     const json = await r.json(); // une page d'erreur HTML lance ici
-    return { annonces: lireClaudeResets(json), empreinte: null };
+    return { annonces: lireClaudeResets(json), empreinte: null, analyse: false };
   }
   const texte = texteDe(await r.text());
   const e = await empreinte(texte);
-  if (e === empreinteAvant || !env.GEMINI_CLE) return { annonces: [], empreinte: empreinteAvant ?? (env.GEMINI_CLE ? e : null) };
+  const tropTot = analyseLe !== null && maintenant.getTime() - Date.parse(analyseLe) < PAUSE_IA;
+  if (e === empreinteAvant || !env.GEMINI_CLE || tropTot) return { annonces: [], empreinte: empreinteAvant, analyse: false };
   const annonces = await extraireAnnonces(env.GEMINI_CLE, env.GEMINI_MODELE ?? "gemini-3.5-flash-lite", { produit: s.produit, source: s.nom, texte, maintenant: maintenant.toISOString() }, f);
   if (annonces === null) throw new Error("lecture par l'IA impossible");
-  return { annonces, empreinte: e };
+  return { annonces, empreinte: e, analyse: true };
 }
 
 function notificationPour(a: Annonce): { titre: string; corps: string } | null {
@@ -76,14 +79,15 @@ export async function veillerResets(env: Env, maintenant: Date, f: typeof fetch 
   // 1. Lire chaque source; une source cassée n'arrête pas les autres.
   const lues: Annonce[] = [];
   for (const s of sources) {
-    const avant = await db.prepare("SELECT empreinte FROM sources_reset WHERE nom = ?").bind(s.nom).first<{ empreinte: string | null }>();
+    const avant = await db.prepare("SELECT empreinte, analyse_le FROM sources_reset WHERE nom = ?").bind(s.nom).first<{ empreinte: string | null; analyse_le: string | null }>();
     try {
-      const r = await lireSource(env, s, avant?.empreinte ?? null, maintenant, f);
+      const r = await lireSource(env, s, avant?.empreinte ?? null, avant?.analyse_le ?? null, maintenant, f);
       lues.push(...r.annonces);
       bilan.lues++;
-      await db.prepare(`INSERT INTO sources_reset (nom, empreinte, derniere_reussite, erreur, erreur_depuis) VALUES (?, ?, ?, NULL, NULL)
-        ON CONFLICT(nom) DO UPDATE SET empreinte = excluded.empreinte, derniere_reussite = excluded.derniere_reussite, erreur = NULL, erreur_depuis = NULL`)
-        .bind(s.nom, r.empreinte, quand).run();
+      await db.prepare(`INSERT INTO sources_reset (nom, empreinte, analyse_le, derniere_reussite, erreur, erreur_depuis) VALUES (?, ?, ?, ?, NULL, NULL)
+        ON CONFLICT(nom) DO UPDATE SET empreinte = excluded.empreinte, analyse_le = COALESCE(excluded.analyse_le, sources_reset.analyse_le),
+          derniere_reussite = excluded.derniere_reussite, erreur = NULL, erreur_depuis = NULL`)
+        .bind(s.nom, r.empreinte, r.analyse ? quand : null, quand).run();
     } catch (e) {
       console.error(`Veille des resets : source « ${s.nom} » injoignable`, e);
       bilan.erreurs.push(s.nom);
