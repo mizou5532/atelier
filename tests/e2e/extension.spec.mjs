@@ -195,6 +195,21 @@ test("Atelier : « Ouvrir Claude 1 » remet la session gardée de ce compte (san
   await page.close();
 });
 
+test("calendrier : une tuile sans courriel ouvre le bon compte appris sur Atelier", async () => {
+  await contexte.route("https://calendrier.hamzahlal86.workers.dev/**", (r) => r.fulfill({ contentType: "text/html",
+    body: '<!doctype html><a id="tuile" href="https://antigravity.google.com/remote" data-compte="3" data-type="google">Google 1</a>' }));
+  const atelierPage = await contexte.newPage();
+  await atelierPage.goto(contexte.atelier); // la page d'Atelier montre g1@gmail.com pour le compte 3
+  await attendre(async () => (await travailleur.evaluate(() => chrome.storage.local.get("comptesConnus"))).comptesConnus?.["3"]);
+  const cal = await contexte.newPage();
+  await cal.goto("https://calendrier.hamzahlal86.workers.dev/");
+  const [nouvelle] = await Promise.all([contexte.waitForEvent("page"), cal.click("#tuile")]);
+  await nouvelle.waitForLoadState();
+  const adresse = decodeURIComponent(nouvelle.url());
+  assert.ok(adresse.includes("Email=g1@gmail.com"), adresse);
+  await nouvelle.close(); await cal.close(); await atelierPage.close();
+});
+
 test("Atelier : un lien sans courriel reste un lien ordinaire", async () => {
   const page = await contexte.newPage();
   await page.goto(contexte.atelier);

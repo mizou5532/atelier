@@ -1,14 +1,13 @@
 ---
 projet: Atelier
 statut: en cours
-avancement: 95
-derniere_etape: Quotas v2 complets et testés (Atelier, veille des resets, notifications, extension Chrome, service du serveur maison); secret VAPID posé
-prochaine_etape: Installer l'extension et activer les notifications (Réglages); fusionner la PR #4 (personnalisation de l'accueil et images des projets), puis créer le jeton du photographe (docs/guide-photos-cadenas.md)
-mis_a_jour: 2026-12-03 09:40
+avancement: 97
+derniere_etape: Quotas en % utilisés partout (page Quotas, bulles, saisie à la main, extension 1.4.1); le calendrier affiche les quotas en anneaux (A1, C1, C2, E au choix)
+prochaine_etape: Sur le Mac, installer l'extension avec le script Mac et vérifier qu'elle passe seule à 1.4.1; activer les notifications (Réglages); fusionner la PR #4 (personnalisation de l'accueil et images des projets), puis créer le jeton du photographe (docs/guide-photos-cadenas.md)
+mis_a_jour: 2026-12-03 23:10
 par: Claude Code (session web)
 liens:
-  - Maquettes: https://claude.ai/artifact/Ty9PkEvXW2hRNGBn8owqD6
-  - Nouveaux styles (à choisir): https://claude.ai/artifact/4dthH5zesFEZqZ2Jr6cFkZ
+  - Maquettes des anneaux: https://claude.ai/artifact/6atozDQ6zNoS8XH6s4cEre
 ---
 
 ## En cours

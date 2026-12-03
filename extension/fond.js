@@ -141,14 +141,27 @@ async function traiter(m, expediteur) {
     await envoyer({ type: "google", courriel, fenetres: m.fenetres });
     return { ok: true };
   }
-  if (m.type === "ouvrir") {
+  if (m.type === "comptes-connus") {
     const o = await options();
     if (!vientDe(expediteur, `${o.atelier}/`)) return { ok: false };
-    if (m.compteType === "google") {
-      await ecrire("googleActif", m.courriel);
-      await chrome.tabs.create({ url: L.adresseCompteGoogle(m.courriel, m.adresse) });
+    const connus = await lire("comptesConnus", {});
+    for (const c of (m.liste || []).slice(0, 20)) if (Number.isInteger(c.id) && typeof c.courriel === "string") connus[c.id] = { type: c.type, courriel: c.courriel };
+    await ecrire("comptesConnus", connus);
+    return { ok: true };
+  }
+  if (m.type === "ouvrir") {
+    const o = await options();
+    // Les boutons « Ouvrir » d'Atelier et les tuiles de quotas du calendrier thermique.
+    if (!vientDe(expediteur, `${o.atelier}/`) && !vientDe(expediteur, "https://calendrier.hamzahlal86.workers.dev/")) return { ok: false };
+    const connu = (await lire("comptesConnus", {}))[m.compteId];
+    const courriel = m.courriel || (connu && connu.type === m.compteType ? connu.courriel : null);
+    if (!courriel) {
+      await chrome.tabs.create({ url: m.adresse }); // compte pas encore vu dans Atelier : lien ordinaire
+    } else if (m.compteType === "google") {
+      await ecrire("googleActif", courriel);
+      await chrome.tabs.create({ url: L.adresseCompteGoogle(courriel, m.adresse) });
     } else {
-      await ouvrirClaude(m.courriel, m.adresse);
+      await ouvrirClaude(courriel, m.adresse);
     }
     return { ok: true };
   }

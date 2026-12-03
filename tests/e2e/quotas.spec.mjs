@@ -30,11 +30,11 @@ test("page Quotas : quatre comptes, groupes, deux étoiles, Ouvrir, saisie et as
   const g1 = page.locator("section", { has: page.getByRole("heading", { name: "Google 1" }) });
   assert.ok(await g1.locator(".quota-texte").getByText("Semaine", { exact: true }).isVisible());
   assert.ok(await g1.locator(".quota-texte").getByText("Session (5 h)", { exact: true }).isVisible());
-  assert.ok(await g1.getByText("reste 79 %", { exact: false }).isVisible());
+  assert.ok(await g1.getByText("21 % utilisés", { exact: false }).isVisible());
   assert.ok(await g1.getByText("lu à l'écran · il y a 2 h").first().isVisible());
   assert.equal(await g1.getByRole("link", { name: "Ouvrir" }).getAttribute("href"), "https://antigravity.google.com/remote");
   assert.ok(await page.locator("section", { has: page.getByRole("heading", { name: "Claude 1" }) }).getByText("barre d'état · il y a 12 min").first().isVisible());
-  assert.ok(await page.getByText("réinitialisée, pleine").first().isVisible());
+  assert.ok(await page.getByText("0 % utilisés · réinitialisée").first().isVisible());
   const c1 = page.locator("section", { has: page.getByRole("heading", { name: "Claude 1" }) });
   assert.ok(await c1.getByText("🎁 1 reset gratuit à utiliser avant jeu. 10 déc. à 17 h").isVisible());
   assert.equal(await c1.getByRole("link", { name: "Ouvrir" }).getAttribute("data-courriel"), "un@exemple.ca");
@@ -42,7 +42,7 @@ test("page Quotas : quatre comptes, groupes, deux étoiles, Ouvrir, saisie et as
   const g2 = page.locator("section", { has: page.getByRole("heading", { name: "Google 2" }) });
   assert.equal(await g2.getByLabel("Fenêtre").locator("option").count(), 2);
   await g2.getByLabel("Fenêtre").selectOption("Gemini · semaine");
-  await g2.getByLabel("Il reste (%)").fill("60");
+  await g2.getByLabel("Utilisé (%)").fill("40");
   await g2.getByLabel("Revient dans (heures)").fill("3");
   await g2.getByRole("button", { name: "Enregistrer" }).click();
   // Association : un courriel Google ne propose que les comptes Google.
@@ -61,9 +61,9 @@ test("bulles de l'accueil", async () => {
   const { accueilExemple } = await import("./outils.mjs");
   const a = accueilExemple(); a.quotas = QUOTAS.quotas;
   const { page, fermer } = await ouvrir(navigateur, site.url, { accueil: a });
-  await page.getByText("Claude 2 · reste 82 % ★").waitFor();
-  assert.ok(await page.getByText("Claude 1 · reste 38 %").isVisible());
-  assert.ok(await page.getByText("Google 1 · reste 79 % ★").isVisible());
+  await page.getByText("Claude 2 · 18 % utilisés ★").waitFor();
+  assert.ok(await page.getByText("Claude 1 · 62 % utilisés").isVisible());
+  assert.ok(await page.getByText("Google 1 · 21 % utilisés ★").isVisible());
   assert.ok(await page.getByText("Google 2 · —").isVisible());
   await fermer();
 });

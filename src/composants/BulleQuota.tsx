@@ -8,11 +8,12 @@ export function resume(q: QuotaVue): { titre: string; detail: string; teinte: ke
   const principale = q.fenetres.find((f) => f.fenetre === nomSemaine) ?? q.fenetres[0];
   const session = q.fenetres.find((f) => f.fenetre === nomSession);
   if (!principale) return { titre: `${q.nom} · —`, detail: "pas encore de chiffres", teinte: "normal" };
-  const reste = principale.etat === "bloque" ? "bloqué" : principale.etat === "plein" ? "plein" : principale.reste === null ? "—" : `reste ${principale.reste} %`;
+  // Affiché en % utilisés, comme dans Claude et Gemini (Atelier garde « reste » en interne).
+  const valeur = principale.etat === "bloque" ? "bloqué" : principale.etat === "plein" ? "0 % utilisés" : principale.reste === null ? "—" : `${100 - principale.reste} % utilisés`;
   const quand = principale.reinit ? `revient ${principale.reinit.jour} ${principale.reinit.heure}` : "";
   const detail = q.plusLibre ? `le plus libre${session?.etat === "plein" ? " · session pleine" : ""}` : principale.etat === "a_confirmer" ? "à confirmer" : quand;
   const teinte = q.plusLibre ? "libre" : (principale.reste ?? 100) < 40 || principale.etat === "bloque" ? "bas" : "normal";
-  return { titre: `${q.nom} · ${reste}${q.plusLibre ? " ★" : ""}`, detail, teinte };
+  return { titre: `${q.nom} · ${valeur}${q.plusLibre ? " ★" : ""}`, detail, teinte };
 }
 
 export function BulleQuota({ quota }: { quota: QuotaVue }) {

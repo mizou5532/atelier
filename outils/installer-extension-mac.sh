@@ -2,7 +2,7 @@
 # Atelier – quotas : installe l'extension Chrome dans un dossier fixe et la garde à jour toute seule (macOS).
 # Installation, une seule fois, dans le Terminal :
 #   curl -fsSL https://raw.githubusercontent.com/mizou5532/atelier/main/outils/installer-extension-mac.sh | bash
-# Ensuite, macOS relance ce script avec --mise-a-jour toutes les 30 minutes,
+# Ensuite, macOS relance ce script avec --mise-a-jour toutes les 10 minutes,
 # et l'extension se recharge d'elle-même quand une nouvelle version est arrivée dans le dossier.
 set -euo pipefail
 
@@ -55,14 +55,14 @@ if [ "$(uname)" = "Darwin" ]; then
 <dict>
   <key>Label</key><string>$ETIQUETTE</string>
   <key>ProgramArguments</key><array><string>/bin/bash</string><string>$SCRIPT</string><string>--mise-a-jour</string></array>
-  <key>StartInterval</key><integer>1800</integer>
+  <key>StartInterval</key><integer>600</integer>
   <key>RunAtLoad</key><true/>
 </dict>
 </plist>
 PLIST
   launchctl bootout "gui/$(id -u)/$ETIQUETTE" >/dev/null 2>&1 || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl load -w "$PLIST"
-  echo "  Mises à jour automatiques activées (toutes les 30 minutes)."
+  echo "  Mises à jour automatiques activées (toutes les 10 minutes)."
   printf '%s' "$DOSSIER" | pbcopy
 fi
 
