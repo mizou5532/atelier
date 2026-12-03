@@ -92,7 +92,7 @@ describe("routes des quotas", () => {
     const futur = Math.floor(Date.now() / 1000) + 3600;
     await api("/api/quotas/claude", { method: "POST", charge: { common_name: "service-test.access" }, corps: { courriel: "deux@exemple.ca", session: { utilise_pct: 10, reinit_le: futur }, semaine: { utilise_pct: 20, reinit_le: futur + 86400 } } });
     const a = (await (await api("/api/accueil")).json()) as any;
-    expect(a.quotas.map((q: any) => q.nom)).toEqual(["Claude 1", "Claude 2", "Google (Antigravity)"]);
+    expect(a.quotas.map((q: any) => q.nom)).toEqual(["Claude 1", "Claude 2", "Google 1", "Google 2"]);
     const deux = a.quotas[1];
     expect(deux.plusLibre).toBe(true);
     expect(deux.fenetres.find((f: any) => f.fenetre === "session").reste).toBe(90);
