@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // La logique de l'extension est un script classique (chargé tel quel par Chrome) : on l'évalue dans un bac à sable.
-const bac = { globalThis: {}, URL }; // URL existe dans Chrome, pas dans un bac à sable vide
+const bac = { globalThis: {}, URL, TextDecoder, TextEncoder }; // URL existe dans Chrome, pas dans un bac à sable vide
 bac.globalThis = bac;
 vm.runInNewContext(readFileSync(new URL("../../extension/logique.js", import.meta.url), "utf8"), bac);
 const brut = bac.AtelierLogique;
@@ -95,12 +95,23 @@ test("courriel dans un texte", () => {
   assert.equal(L.courrielDansTexte("aucun"), null);
 });
 
-test("envoi : au plus une fois par minute, signe de vie toutes les 15 min", () => {
-  assert.equal(L.doitEnvoyer(undefined, "a", M), true);
-  assert.equal(L.doitEnvoyer({ empreinte: "a", quand: M - 30_000 }, "b", M), false);
-  assert.equal(L.doitEnvoyer({ empreinte: "a", quand: M - 90_000 }, "b", M), true);
-  assert.equal(L.doitEnvoyer({ empreinte: "a", quand: M - 90_000 }, "a", M), false);
-  assert.equal(L.doitEnvoyer({ empreinte: "a", quand: M - 16 * 60_000 }, "a", M), true);
+test("envoi : jamais perdu (on attend la fin de la pause de 15 s), mêmes chiffres renvoyés après 5 min", () => {
+  assert.deepEqual(L.decisionEnvoi(undefined, "a", M), { action: "envoyer" });
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M - 5_000 }, "b", M), { action: "attendre", dans: 10_000 });
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M - 5_000 }, "a", M), { action: "inutile" });
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M - 20_000 }, "b", M), { action: "envoyer" });
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M - 20_000 }, "a", M), { action: "inutile" });
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M - 59_000 }, "a", M), { action: "inutile" });
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M - 60_001 }, "a", M), { action: "envoyer" }); // « lu il y a » reste juste
+  assert.deepEqual(L.decisionEnvoi({ empreinte: "a", quand: M + 60_000 }, "a", M), { action: "envoyer" }); // horloge reculée
+});
+
+test("lectures qui attendent : les fenêtres se complètent, la plus récente gagne", () => {
+  const page = { type: "claude", courriel: "a@x.ca", fenetres: [{ fenetre: "session", reste: 80 }, { fenetre: "semaine · Sonnet", reste: 90 }], resetsDisponibles: [{ expire_le: 1 }] };
+  const flux = { type: "claude", courriel: "a@x.ca", fenetres: [{ fenetre: "session", reste: 70 }, { fenetre: "semaine", reste: 50 }] };
+  assert.deepEqual(L.fusionnerLectures(page, flux), { type: "claude", courriel: "a@x.ca",
+    fenetres: [{ fenetre: "session", reste: 70 }, { fenetre: "semaine · Sonnet", reste: 90 }, { fenetre: "semaine", reste: 50 }], resetsDisponibles: [{ expire_le: 1 }] });
+  assert.deepEqual(L.fusionnerLectures(undefined, flux), flux);
 });
 
 test("empreinte : les secondes de la réinitialisation ne comptent pas", () => {
@@ -227,4 +238,88 @@ test("retour en clair, plus précis avec l'heure exacte", () => {
   assert.equal(L.retourLong(f, M), "revient dans 2 j 12 h (ven. à 21 h)");
   const proche = { reste: 40, etat: "normal", reinit: { relatif: "dans 3 h", heure: "15 h", jour: "jeu.", le: new Date(M + 3 * 3_600_000).toISOString() } };
   assert.equal(L.retourLong(proche, M), "revient dans 3 h (à 15 h)");
+});
+
+
+// --- claude.ai : quotas sous la zone de saisie (flux de la conversation) ---
+
+const LIMITE = { type: "message_limit", message_limit: { type: "within_limit", resetsAt: null, remaining: null, perModelLimit: null, representativeClaim: "five_hour",
+  windows: { "5h": { status: "within_limit", resets_at: 1765400000, utilization: 0.22 }, "7d": { status: "within_limit", resets_at: 1765900000, utilization: 0.415 } } } };
+
+test("flux SSE : message_limit → session et semaine (fraction → %)", () => {
+  assert.deepEqual(L.lireLimiteClaude(LIMITE).fenetres, [
+    { fenetre: "session", reste: 78, reinit_le: 1765400000 },
+    { fenetre: "semaine", reste: 58.5, reinit_le: 1765900000 },
+  ]);
+});
+
+test("flux : limite atteinte même si l'utilisation n'est pas à 1, retour en ms ou ISO, fenêtres inconnues ignorées", () => {
+  const r = L.lireLimiteClaude({ message_limit: { windows: {
+    "5h": { status: "exceeded_limit", resets_at: 1765400000000, utilization: 0.97 },
+    "7d": { status: "within_limit", resets_at: "2026-12-07T15:00:00Z", utilization: 63 },
+    "7d_opus": { utilization: 0.5 }, "1h_bidon": { utilization: 0.1 }, "7d_sonnet": { status: "within_limit" } } } });
+  assert.deepEqual(r.fenetres, [
+    { fenetre: "session", reste: 0, reinit_le: 1765400000 },
+    { fenetre: "semaine", reste: 37, reinit_le: Date.parse("2026-12-07T15:00:00Z") / 1000 },
+    { fenetre: "semaine · Opus", reste: 50, reinit_le: null },
+  ]);
+});
+
+test("flux : ancien format sans « windows » (limite atteinte seulement)", () => {
+  assert.deepEqual(L.lireLimiteClaude({ type: "message_limit", message_limit: { type: "exceeded_limit", resetsAt: 1765400000, representativeClaim: "seven_day" } }).fenetres,
+    [{ fenetre: "semaine", reste: 0, reinit_le: 1765400000 }]);
+  assert.deepEqual(L.lireLimiteClaude({ type: "message_limit", message_limit: { type: "within_limit", resetsAt: null } }).fenetres, []);
+  assert.deepEqual(L.lireLimiteClaude(null).fenetres, []);
+  assert.deepEqual(L.lireLimiteClaude("texte").fenetres, []);
+});
+
+// Petit encodeur protobuf pour fabriquer des trames comme celles de la nouvelle interface.
+const varint = (n) => { const o = []; let v = n; do { let b = v % 128; v = Math.floor(v / 128); if (v > 0) b |= 0x80; o.push(b); } while (v > 0); return o; };
+const champ = (num, type, octets) => [...varint(num * 8 + type), ...octets];
+const pb = {
+  n: (num, v) => champ(num, 0, varint(v)),
+  d: (num, v) => { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, v, true); return champ(num, 1, [...b]); },
+  f: (num, v) => { const b = new Uint8Array(4); new DataView(b.buffer).setFloat32(0, v, true); return champ(num, 5, [...b]); },
+  t: (num, t) => { const b = [...new TextEncoder().encode(t)]; return champ(num, 2, [...varint(b.length), ...b]); },
+  m: (num, ...enfants) => { const b = enfants.flat(); return champ(num, 2, [...varint(b.length), ...b]); },
+};
+const octets = (...c) => new Uint8Array(c.flat());
+
+test("trame protobuf : dictionnaire { 5h, 7d } avec utilisation (double) et retour (secondes)", () => {
+  const trame = octets(pb.n(1, 3), pb.t(2, "Bonjour, voici la réponse"),
+    pb.m(13, pb.m(9, pb.t(1, "5h"), pb.m(2, pb.t(1, "within_limit"), pb.d(2, 0.22), pb.n(3, 1765400000))),
+      pb.m(9, pb.t(1, "7d"), pb.m(2, pb.d(2, 0.41), pb.m(3, pb.n(1, 1765900000), pb.n(2, 5))))));
+  assert.deepEqual(L.lireOctetsClaude(trame).fenetres, [
+    { fenetre: "session", reste: 78, reinit_le: 1765400000 },
+    { fenetre: "semaine", reste: 59, reinit_le: 1765900000 },
+  ]);
+  // La forme, pour le diagnostic : ni le texte de la conversation ni les chiffres.
+  const forme = L.structureProto(trame);
+  assert.ok(forme.includes('"5h"') && forme.includes('"within_limit"') && !forme.includes("Bonjour"), forme);
+});
+
+test("trame protobuf : float, limite dépassée, et rien d'inventé quand l'utilisation manque", () => {
+  const trame = octets(pb.m(4, pb.t(1, "5h"), pb.m(2, pb.f(1, 0.5), pb.t(4, "exceeded_limit"))), pb.m(4, pb.t(1, "7d"), pb.m(2, pb.n(3, 1765900000))));
+  assert.deepEqual(L.lireOctetsClaude(trame).fenetres, [{ fenetre: "session", reste: 0, reinit_le: null }]);
+  assert.deepEqual(L.lireOctetsClaude(octets(pb.t(1, "Juste du texte de conversation, 5h et 7d"))).fenetres, []);
+  assert.deepEqual(L.lireOctetsClaude(new Uint8Array([0xff, 0xff, 0xff])).fenetres, []);
+  assert.deepEqual(L.lireOctetsClaude(new Uint8Array()).fenetres, []);
+});
+
+test("trame : texte « data: {…message_limit…} » glissé dans les octets", () => {
+  const t = new TextEncoder().encode(`\u0000\u0000\u0000\u0001\u0010event: message_limit\r\ndata: ${JSON.stringify(LIMITE)}\r\n\r\n`);
+  assert.deepEqual(L.lireOctetsClaude(t).fenetres.map((f) => f.fenetre), ["session", "semaine"]);
+});
+
+test("compte : courriel et organisations du compte connecté, jamais ceux d'une liste de membres", () => {
+  const compte = { uuid: "u1", email_address: "Moi@Exemple.ca", memberships: [{ organization: { uuid: "AAAAAAAA-1111-2222-3333-444444444444", name: "Perso" } }] };
+  assert.deepEqual(L.compteDansReponse("/api/account", compte), { courriel: "moi@exemple.ca", orgs: ["aaaaaaaa-1111-2222-3333-444444444444"] });
+  assert.deepEqual(L.compteDansReponse("/api/bootstrap/x/app_start", { account: compte }), { courriel: "moi@exemple.ca", orgs: ["aaaaaaaa-1111-2222-3333-444444444444"] });
+  assert.equal(L.compteDansReponse("/api/organizations/aaaaaaaa-1111-2222-3333-444444444444/members", [{ account: { email_address: "autre@exemple.ca" } }]), null);
+  assert.equal(L.compteDansReponse("/api/organizations/x/chat_conversations/y", { creator: { email_address: "autre@exemple.ca" } }), null);
+  assert.equal(L.orgDansChemin("/api/organizations/AAAAAAAA-1111-2222-3333-444444444444/usage"), "aaaaaaaa-1111-2222-3333-444444444444");
+  assert.equal(L.orgDansChemin("/api/account"), null);
+  assert.equal(L.cheminSansId("/api/organizations/aaaaaaaa-1111-2222-3333-444444444444/chat_conversations/bbbbbbbb-1111-2222-3333-444444444444/completion"),
+    "/api/organizations/…/chat_conversations/…/completion");
+  assert.equal(L.resumeFenetres([{ fenetre: "session", reste: 78 }, { fenetre: "semaine", reste: 58.5 }]), "5 h 22 % · semaine 42 %");
 });

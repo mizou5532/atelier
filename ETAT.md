@@ -2,9 +2,9 @@
 projet: Atelier
 statut: en cours
 avancement: 98
-derniere_etape: Retour de la semaine au choix (« ↻ 3 jours » par défaut, « 2 j 12 h », « 60 h », « ven. », « ven. 21 h ») — Atelier envoie l'heure exacte du retour (reinit.le); extension 1.5.1 (Options → Retour de la semaine); calendrier (Réglages → Mes quotas IA)
-prochaine_etape: Sur le Mac, installer l'extension avec le script Mac, vérifier qu'elle passe seule à 1.5.1 et que la fenêtre montre les 4 comptes (sinon ouvrir Atelier une fois pour le cadenas); activer les notifications (Réglages)
-mis_a_jour: 2026-12-04 00:20
+derniere_etape: Capture fiable des quotas Claude partout (extension 1.6.0) — page Utilisation et quota sous une conversation (flux SSE, trames Connect protobuf/JSON, gzip, erreur 429), bon compte par organisation, file d'envoi sans perte (Atelier coupé, cadenas, panne, service endormi), capteur remis dans les onglets ouverts après une mise à jour, « Dernières captures » dans la fenêtre; 24 nouveaux tests de navigateur (faux claude.ai en HTTPS local)
+prochaine_etape: Sur le Mac, laisser l'extension passer à 1.6.0, puis regarder le quota sur claude.ai (page Usage, puis sous une conversation) et vérifier dans la fenêtre de l'extension → « L'extension ici » → « Dernières captures »; si « quota vu mais pas compris » apparaît, envoyer ce texte à l'IA
+mis_a_jour: 2026-12-04 01:00
 par: Claude Code (session web)
 liens:
   - Maquettes des anneaux: https://claude.ai/artifact/6atozDQ6zNoS8XH6s4cEre

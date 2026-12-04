@@ -110,13 +110,239 @@
     return resultats.filter((f) => f.reste !== null);
   }
 
-  /** Au plus un envoi par minute, et seulement si les chiffres ont changé (plus un signe de vie toutes les 15 minutes). */
-  function doitEnvoyer(precedent, empreinte, maintenant) {
-    if (!precedent) return true;
+  const PAUSE_ENVOI_MS = 15_000; // au plus un envoi par compte toutes les 15 s…
+  const RAFRAICHIR_MS = 60_000; // …et les mêmes chiffres, renvoyés au plus une fois par minute (« lu il y a » reste juste)
+
+  /**
+   * Que faire de la dernière lecture d'un compte : l'envoyer tout de suite, attendre la fin de la pause
+   * (elle partira toute seule, jamais perdue), ou rien (mêmes chiffres envoyés il y a moins de 5 min).
+   */
+  function decisionEnvoi(precedent, empreinte, maintenant) {
+    if (!precedent || typeof precedent.quand !== "number") return { action: "envoyer" };
     const ecoule = maintenant - precedent.quand;
-    if (ecoule < 60_000) return false;
-    if (precedent.empreinte === empreinte && ecoule < 15 * 60_000) return false;
-    return true;
+    if (ecoule < 0) return { action: "envoyer" }; // horloge de l'ordinateur reculée
+    if (precedent.empreinte === empreinte && ecoule < RAFRAICHIR_MS) return { action: "inutile" };
+    if (ecoule < PAUSE_ENVOI_MS) return { action: "attendre", dans: PAUSE_ENVOI_MS - ecoule };
+    return { action: "envoyer" };
+  }
+
+  /** Une nouvelle lecture qui remplace celle qui attend : les fenêtres se complètent (la plus récente gagne). */
+  function fusionnerLectures(ancienne, nouvelle) {
+    if (!ancienne) return nouvelle;
+    const parNom = new Map((ancienne.fenetres || []).map((f) => [f.fenetre, f]));
+    for (const f of nouvelle.fenetres || []) parNom.set(f.fenetre, f);
+    return {
+      ...ancienne, ...nouvelle,
+      fenetres: [...parNom.values()],
+      resetsDisponibles: nouvelle.resetsDisponibles !== undefined ? nouvelle.resetsDisponibles : ancienne.resetsDisponibles,
+    };
+  }
+
+  // --- claude.ai : quotas dans le flux d'une conversation (« message_limit », sous la zone de saisie) ---
+  const FENETRES_FLUX = {
+    "5h": "session", five_hour: "session", session: "session",
+    "7d": "semaine", seven_day: "semaine", weekly: "semaine",
+    "7d_opus": "semaine · Opus", seven_day_opus: "semaine · Opus",
+    "7d_sonnet": "semaine · Sonnet", seven_day_sonnet: "semaine · Sonnet",
+  };
+
+  /** Secondes Unix depuis des secondes, des millisecondes ou une date ISO. */
+  function enSecondes(v) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return Math.floor(v > 1e12 ? v / 1000 : v);
+    return secondes(v);
+  }
+
+  /** Une fenêtre du flux. L'utilisation y est une fraction (0,22 = 22 %); au-delà de 1,5 c'est déjà un %. Dépassée : 100 %. */
+  function fenetreFlux(nom, w) {
+    if (!w || typeof w !== "object") return null;
+    let u = nombre(w.utilization);
+    const depasse = /exceeded/i.test(String(w.status || w.type || ""));
+    if (u === null && !depasse) return null;
+    if (u !== null && u <= 1.5) u *= 100;
+    const utilise = depasse ? 100 : borne(u);
+    return { fenetre: nom, reste: arrondi(borne(100 - utilise)), reinit_le: enSecondes(w.resets_at !== undefined ? w.resets_at : w.resetsAt) };
+  }
+
+  /** Événement « message_limit » (flux SSE, ou JSON dans une trame) → fenêtres d'Atelier. */
+  function lireLimiteClaude(json) {
+    const fenetres = new Map();
+    const trouver = (o, p) => {
+      if (!o || typeof o !== "object" || p < 0) return null;
+      if (o.windows && typeof o.windows === "object" && !Array.isArray(o.windows)) return o;
+      for (const v of Object.values(o)) { const t = trouver(v, p - 1); if (t) return t; }
+      return null;
+    };
+    const limite = trouver(json, 5);
+    if (limite) {
+      for (const [cle, w] of Object.entries(limite.windows)) {
+        const nom = FENETRES_FLUX[cle];
+        const f = nom ? fenetreFlux(nom, w) : null;
+        if (f) fenetres.set(nom, f);
+      }
+    } else {
+      // Ancien format, sans « windows » : seulement « limite atteinte », pour la fenêtre nommée.
+      const ml = json && typeof json === "object" ? (json.message_limit && typeof json.message_limit === "object" ? json.message_limit : json) : null;
+      if (ml && /exceeded/i.test(String(ml.type || "")) && typeof ml.representativeClaim === "string") {
+        const nom = FENETRES_FLUX[ml.representativeClaim];
+        if (nom) fenetres.set(nom, { fenetre: nom, reste: 0, reinit_le: enSecondes(ml.resetsAt) });
+      }
+    }
+    return { fenetres: [...fenetres.values()] };
+  }
+
+  // Protobuf (trames « Connect » de la nouvelle interface) : lu sans schéma, prudemment.
+  function lireVarint(o, i) {
+    let r = 0;
+    let m = 1;
+    for (let n = 0; n < 10; n++) {
+      if (i >= o.length) return null;
+      const b = o[i++];
+      r += (b & 0x7f) * m;
+      if (!(b & 0x80)) return [r, i];
+      m *= 128;
+    }
+    return null;
+  }
+
+  /** Les champs d'un message protobuf, ou null si ce n'en est pas un. */
+  function champsProto(o) {
+    const champs = [];
+    let i = 0;
+    while (i < o.length) {
+      const t = lireVarint(o, i);
+      if (!t) return null;
+      i = t[1];
+      const num = Math.floor(t[0] / 8);
+      const type = t[0] % 8;
+      if (num < 1 || num > 536870911) return null;
+      if (type === 0) { const v = lireVarint(o, i); if (!v) return null; champs.push({ num, type, v: v[0] }); i = v[1]; }
+      else if (type === 1) { if (i + 8 > o.length) return null; champs.push({ num, type, v: new DataView(o.buffer, o.byteOffset + i, 8).getFloat64(0, true) }); i += 8; }
+      else if (type === 2) { const l = lireVarint(o, i); if (!l) return null; i = l[1]; if (i + l[0] > o.length) return null; champs.push({ num, type, v: o.subarray(i, i + l[0]) }); i += l[0]; }
+      else if (type === 5) { if (i + 4 > o.length) return null; champs.push({ num, type, v: new DataView(o.buffer, o.byteOffset + i, 4).getFloat32(0, true) }); i += 4; }
+      else return null;
+      if (champs.length > 4000) return null;
+    }
+    return champs;
+  }
+
+  const decodeur = typeof TextDecoder === "function" ? new TextDecoder("utf-8", { fatal: true }) : null;
+  /** Un court mot lisible (« 5h », « exceeded_limit »), sinon null. */
+  function motProto(o) {
+    if (!decodeur || o.length === 0 || o.length > 40) return null;
+    try { const t = decodeur.decode(o); return /^[\x20-\x7e]+$/.test(t) ? t : null; } catch { return null; }
+  }
+  const secondesPlausibles = (v) => (v >= 1.6e9 && v <= 2.6e9 ? Math.floor(v) : v >= 1.6e12 && v <= 2.6e12 ? Math.floor(v / 1000) : null);
+
+  function fenetreProto(nom, octets) {
+    const champs = champsProto(octets);
+    if (!champs) return null;
+    let u = null;
+    let retour = null;
+    let depasse = false;
+    for (const c of champs) {
+      if ((c.type === 1 || c.type === 5) && u === null && c.v >= 0 && c.v <= 100) u = c.v;
+      else if (c.type === 0 && retour === null && secondesPlausibles(c.v) !== null) retour = secondesPlausibles(c.v);
+      else if (c.type === 2) {
+        const mot = motProto(c.v);
+        if (mot && /exceeded/i.test(mot)) depasse = true;
+        else if (!mot && retour === null) { // horodatage { 1: secondes, 2: nanos }
+          const sous = champsProto(c.v);
+          const s = sous && sous.find((x) => x.num === 1 && x.type === 0 && secondesPlausibles(x.v) !== null);
+          if (s) retour = secondesPlausibles(s.v);
+        }
+      }
+    }
+    return fenetreFlux(nom, { utilization: u, status: depasse ? "exceeded_limit" : "", resets_at: retour });
+  }
+
+  /**
+   * Octets d'une trame du flux de conversation → fenêtres. Deux façons : du texte « data: {…message_limit…} »
+   * glissé dans les octets, ou un dictionnaire protobuf { "5h": { utilisation, retour }, "7d": … }.
+   */
+  function lireOctetsClaude(octets) {
+    const o = octets instanceof Uint8Array ? octets : new Uint8Array(octets || []);
+    const fenetres = new Map();
+    let texte = "";
+    try { texte = new TextDecoder("utf-8").decode(o); } catch { texte = ""; }
+    if (/message_limit|"windows"/.test(texte)) {
+      for (const morceau of texte.split(/\r?\n/)) {
+        const debut = morceau.indexOf("{");
+        if (debut < 0 || !/message_limit|"windows"/.test(morceau)) continue;
+        try {
+          for (const f of lireLimiteClaude(JSON.parse(morceau.slice(debut, morceau.lastIndexOf("}") + 1))).fenetres) fenetres.set(f.fenetre, f);
+        } catch { /* pas du JSON complet */ }
+      }
+    }
+    if (!fenetres.size) {
+      let noeuds = 0;
+      const visiter = (msg, prof) => {
+        if (prof > 12 || ++noeuds > 3000) return;
+        const champs = champsProto(msg);
+        if (!champs) return;
+        const cle = champs.find((c) => c.num === 1 && c.type === 2);
+        const valeur = champs.find((c) => c.num === 2 && c.type === 2);
+        const nom = cle && valeur && champs.length <= 3 ? FENETRES_FLUX[motProto(cle.v)] : undefined;
+        if (nom) { const f = fenetreProto(nom, valeur.v); if (f) { fenetres.set(nom, f); return; } }
+        for (const c of champs) if (c.type === 2 && c.v.length > 1) visiter(c.v, prof + 1);
+      };
+      visiter(o, 0);
+    }
+    return { fenetres: [...fenetres.values()] };
+  }
+
+  /** La forme d'un message protobuf, sans son contenu (pour le diagnostic) : « 1:n 13:{1:"5h" 2:{1:d 2:n}} ». */
+  function structureProto(octets, prof) {
+    const o = octets instanceof Uint8Array ? octets : new Uint8Array(octets || []);
+    const p = prof || 0;
+    const champs = p < 8 ? champsProto(o) : null;
+    if (!champs) return `o${o.length}`;
+    const morceaux = champs.slice(0, 40).map((c) => {
+      if (c.type === 0) return `${c.num}:n`;
+      if (c.type === 1) return `${c.num}:d`;
+      if (c.type === 5) return `${c.num}:f`;
+      const mot = motProto(c.v);
+      if (mot) return `${c.num}:${FENETRES_FLUX[mot] || /limit|exceeded|within|approach/i.test(mot) ? JSON.stringify(mot) : `t${mot.length}`}`;
+      return `${c.num}:{${structureProto(c.v, p + 1)}}`;
+    });
+    return morceaux.join(" ").slice(0, 1500);
+  }
+
+  // --- claude.ai : de quel compte vient une réponse ---
+  const CHEMINS_SANS_COMPTE = /(member|invite|share|project|conversation|chat_|artifact|search|users|team)/i;
+
+  /** Le compte connecté, d'après une réponse de claude.ai : son courriel et ses organisations (null si la réponse parle d'autres personnes). */
+  function compteDansReponse(chemin, json) {
+    if (typeof chemin === "string" && CHEMINS_SANS_COMPTE.test(chemin)) return null;
+    const courriel = trouverCourriel(json);
+    if (!courriel) return null;
+    const orgs = new Set();
+    const chercher = (o, p) => {
+      if (!o || typeof o !== "object" || p < 0) return;
+      if (Array.isArray(o.memberships)) {
+        for (const m of o.memberships.slice(0, 50)) {
+          const u = m && m.organization && typeof m.organization.uuid === "string" ? m.organization.uuid : null;
+          if (u && /^[0-9a-f-]{8,64}$/i.test(u)) orgs.add(u.toLowerCase());
+        }
+      }
+      for (const v of Object.values(o)) chercher(v, p - 1);
+    };
+    chercher(json, 3);
+    return { courriel, orgs: [...orgs].slice(0, 20) };
+  }
+
+  /** L'organisation dans un chemin de claude.ai (« /api/organizations/<uuid>/usage »). */
+  function orgDansChemin(chemin) {
+    const m = typeof chemin === "string" ? chemin.match(/\/organizations\/([0-9a-f-]{8,64})(?:\/|$)/i) : null;
+    return m ? m[1].toLowerCase() : null;
+  }
+
+  /** Un chemin sans identifiants (pour le diagnostic). */
+  const cheminSansId = (chemin) => String(chemin || "").replace(/[0-9a-f]{8}-[0-9a-f-]{20,}/gi, "…").slice(0, 120);
+
+  /** « 5 h 22 % · semaine 41 % » (en % utilisés). */
+  function resumeFenetres(fenetres) {
+    const nom = (n) => (n === "session" ? "5 h" : n);
+    return (fenetres || []).map((f) => `${nom(f.fenetre)} ${f.reste === null || f.reste === undefined ? "—" : `${Math.round(100 - f.reste)} %`}`).join(" · ");
   }
 
   /** Empreinte d'une lecture : les % et le nombre de resets gratuits (pas les secondes des réinitialisations, qui bougent à chaque lecture). */
@@ -284,5 +510,5 @@
     }
   }
 
-  racine.AtelierLogique = { FORMATS_SEMAINE, retourSemaine, utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
+  racine.AtelierLogique = { FORMATS_SEMAINE, retourSemaine, utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, decisionEnvoi, fusionnerLectures, lireLimiteClaude, lireOctetsClaude, structureProto, compteDansReponse, orgDansChemin, cheminSansId, resumeFenetres, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
 })(typeof globalThis !== "undefined" ? globalThis : self);

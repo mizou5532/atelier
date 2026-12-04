@@ -21,41 +21,95 @@ async function noterEtat(changement) {
   if (alerte) await chrome.action.setBadgeBackgroundColor({ color: "#DC2626" });
 }
 
-async function envoyer(lecture) {
-  const cle = `${lecture.type}:${lecture.courriel}`;
+// --- Envoi des lectures à Atelier : jamais de lecture perdue --------------------------------------------
+// La dernière lecture de chaque compte attend dans « aEnvoyer » jusqu'à ce qu'Atelier l'ait bien reçue.
+// Entre deux envois d'un même compte : 15 s de pause (la lecture la plus récente part ensuite toute seule).
+// Atelier injoignable, cadenas à refaire, erreur du serveur : on réessaie toutes les 2 minutes.
+let file = Promise.resolve();
+/** Une seule opération d'envoi à la fois (deux lectures en même temps ne partent pas en double). */
+const enFile = (f) => { const p = file.then(f, f); file = p.catch(() => undefined); return p; };
+let minuterie = null;
+
+function programmerVidage(dans) {
+  clearTimeout(minuterie);
+  minuterie = setTimeout(() => enFile(viderTout), dans + 250);
+  chrome.alarms.create("vider", { when: Date.now() + Math.max(dans + 1_000, 30_000) }); // au cas où le service s'endort avant
+}
+
+/** Met la lecture dans la file (elle complète celle qui attend déjà pour ce compte), puis essaie de l'envoyer. */
+function envoyer(lecture) {
+  return enFile(async () => {
+    const cle = `${lecture.type}:${lecture.courriel}`;
+    const aEnvoyer = await lire("aEnvoyer", {});
+    aEnvoyer[cle] = L.fusionnerLectures(aEnvoyer[cle], lecture);
+    await ecrire("aEnvoyer", aEnvoyer);
+    await vider(cle);
+  }).catch(() => undefined);
+}
+
+async function viderTout() {
+  for (const cle of Object.keys(await lire("aEnvoyer", {}))) await vider(cle);
+}
+
+async function vider(cle) {
+  const aEnvoyer = await lire("aEnvoyer", {});
+  const lecture = aEnvoyer[cle];
+  if (!lecture) return;
   const envois = await lire("envois", {});
   const empreinte = L.empreinteLecture(lecture);
   const maintenant = Date.now();
-  if (!L.doitEnvoyer(envois[cle], empreinte, maintenant)) return;
+  const decision = L.decisionEnvoi(envois[cle], empreinte, maintenant);
+  if (decision.action === "attendre") { programmerVidage(decision.dans); return; }
+  if (decision.action === "inutile") { delete aEnvoyer[cle]; await ecrire("aEnvoyer", aEnvoyer); return; }
+  const resultat = await poster(lecture, maintenant);
+  if (resultat === "reessayer" || resultat === "associer") return; // reste dans la file (alarme « renvoi »)
+  delete aEnvoyer[cle];
+  await ecrire("aEnvoyer", aEnvoyer);
+  if (resultat === "ok") { envois[cle] = { empreinte, quand: maintenant }; await ecrire("envois", envois); }
+}
+
+/** Envoie une lecture à Atelier. Résultat : ok, associer (courriel pas encore associé), reessayer, ou abandon. */
+async function poster(lecture, maintenant) {
+  const cle = `${lecture.type}:${lecture.courriel}`;
   const o = await options();
   const entetes = { "content-type": "application/json" };
   if (o.jetonId && o.jetonSecret) { entetes["CF-Access-Client-Id"] = o.jetonId; entetes["CF-Access-Client-Secret"] = o.jetonSecret; }
-  const corps = { type: lecture.type, courriel: lecture.courriel, origine: "ecran", fenetres: lecture.fenetres };
+  const corps = { type: lecture.type, courriel: lecture.courriel, origine: "ecran", fenetres: lecture.fenetres.slice(0, 8) };
   if (lecture.type === "claude" && lecture.resetsDisponibles) corps.resetsDisponibles = lecture.resetsDisponibles;
   let r;
   try {
     r = await fetch(`${o.atelier}/api/quotas/lecture`, { method: "POST", headers: entetes, body: JSON.stringify(corps), credentials: "include", redirect: "manual" });
   } catch {
-    await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: "Atelier injoignable (réseau)." });
-    return;
+    await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: "Atelier injoignable (réseau) : la lecture repartira toute seule." });
+    return "reessayer";
   }
   if (r.type === "opaqueredirect" || r.status === 401 || r.status === 403 || (r.headers.get("content-type") || "").includes("text/html")) {
-    await noterEtat({ atelier: "reconnecter", atelierDepuis: maintenant, message: "Ouvre Atelier une fois pour te reconnecter (cadenas)." });
-    return;
+    await noterEtat({ atelier: "reconnecter", atelierDepuis: maintenant, message: "Ouvre Atelier une fois pour te reconnecter (cadenas). Les lectures attendent et partiront ensuite." });
+    return "reessayer";
+  }
+  if (r.status >= 500 || r.status === 429 || r.status === 408) {
+    await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: `Atelier n'a pas pu prendre la lecture (${r.status}) : elle repartira toute seule.` });
+    return "reessayer";
   }
   if (r.status !== 204 && r.status !== 202) {
     await noterEtat({ atelier: "erreur", atelierDepuis: maintenant, message: `Atelier a refusé la lecture (${r.status}).` });
-    return;
+    return "abandon";
   }
-  const aRenvoyer = await lire("aRenvoyer", {});
-  if (r.status === 202) aRenvoyer[cle] = lecture; // pas encore associé : on renverra tout seul
-  else delete aRenvoyer[cle];
-  await ecrire("aRenvoyer", aRenvoyer);
-  if (r.status === 204) { envois[cle] = { empreinte, quand: maintenant }; await ecrire("envois", envois); }
   const lectures = await lire("lectures", {});
-  lectures[cle] = { quand: maintenant, fenetres: lecture.fenetres, associer: r.status === 202 };
+  lectures[cle] = { quand: maintenant, fenetres: lecture.fenetres, associer: r.status === 202, origine: lecture.origine || null };
   await ecrire("lectures", lectures);
   await noterEtat({ atelier: "ok", atelierDepuis: maintenant, message: r.status === 202 ? `Nouveau compte (${lecture.courriel}) : associe-le une fois dans Atelier, page Quotas.` : "" });
+  return r.status === 202 ? "associer" : "ok";
+}
+
+// --- Ce que l'extension a capté sur claude.ai (pour voir d'un coup d'œil si tout passe) -------------------
+async function noterCapture(capture) {
+  const captures = await lire("captures", []);
+  const derniere = captures[0];
+  const pareille = (a, b) => ["quoi", "resume", "courriel", "origine", "chemin", "detail"].every((k) => a[k] === b[k]);
+  if (derniere && pareille(derniere, capture) && capture.quand - derniere.quand < 3_000) return; // la même, en double (deux onglets…)
+  captures.unshift(capture);
+  await ecrire("captures", captures.slice(0, 20));
 }
 
 // --- Sessions Claude (sur ce Mac seulement) ---------------------------------------------------------------
@@ -136,28 +190,74 @@ async function lireQuotas() {
 
 // --- Messages des pages ---------------------------------------------------------------------------------
 
+/**
+ * Le compte d'une lecture de claude.ai : celui de l'organisation de la page (même si un autre compte s'est connecté
+ * entre-temps dans un autre onglet), sinon le compte actif. Si l'organisation n'est pas une de celles du compte actif,
+ * c'est un autre compte, pas encore vu : on attend son courriel plutôt que de deviner.
+ */
+async function compteDeLecture(org) {
+  const parOrg = await lire("orgsClaude", {});
+  if (org && parOrg[org]) return { courriel: parOrg[org] };
+  const actif = await lire("claudeActif", null);
+  if (org && actif && Object.values(parOrg).includes(actif)) return { attendre: true };
+  return { courriel: actif };
+}
+
 const vientDe = (expediteur, debut) => typeof expediteur.url === "string" && expediteur.url.startsWith(debut);
 
 async function traiter(m, expediteur) {
   if (m.type === "compte-claude" && vientDe(expediteur, "https://claude.ai/")) {
+    if (typeof m.courriel !== "string" || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(m.courriel)) return { ok: false };
+    m.courriel = m.courriel.toLowerCase();
+    if (Array.isArray(m.orgs) && m.orgs.length) { // chaque organisation de claude.ai → son compte
+      const parOrg = await lire("orgsClaude", {});
+      for (const org of m.orgs.slice(0, 20)) if (typeof org === "string" && /^[0-9a-f-]{8,64}$/.test(org)) parOrg[org] = m.courriel;
+      await ecrire("orgsClaude", parOrg);
+    }
     await ecrire("claudeActif", m.courriel);
     await garderSessionActive();
     await noterEtat({ claudeInconnu: false });
     const enAttente = await lire("claudeEnAttente", null);
     if (enAttente && Date.now() - enAttente.quand < 30 * 60_000) {
       await ecrire("claudeEnAttente", null);
-      await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
+      envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles, origine: enAttente.origine });
     }
+    // Les chiffres d'une organisation arrivés juste avant le courriel de son compte.
+    const parOrgEnAttente = await lire("claudeOrgEnAttente", {});
+    let change = false;
+    for (const org of Array.isArray(m.orgs) ? m.orgs : []) {
+      const l = parOrgEnAttente[org];
+      if (!l) continue;
+      delete parOrgEnAttente[org];
+      change = true;
+      if (Date.now() - l.quand < 30 * 60_000) envoyer({ type: "claude", courriel: m.courriel, fenetres: l.fenetres, resetsDisponibles: l.resetsDisponibles, origine: l.origine });
+    }
+    if (change) await ecrire("claudeOrgEnAttente", parOrgEnAttente);
+    return { ok: true };
+  }
+  if (m.type === "diagnostic-claude" && vientDe(expediteur, "https://claude.ai/")) {
+    await noterCapture({ quand: Date.now(), quoi: "illisible", chemin: String(m.chemin || "").slice(0, 120), detail: String(m.detail || m.quoi || "").slice(0, 1500) });
     return { ok: true };
   }
   if (m.type === "lecture" && m.source === "claude" && vientDe(expediteur, "https://claude.ai/")) {
-    const courriel = await lire("claudeActif", null);
-    if (!courriel) {
-      await ecrire("claudeEnAttente", { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
+    if (!Array.isArray(m.fenetres) || m.fenetres.length > 12) return { ok: false };
+    const origine = m.origine === "conversation" ? "conversation" : "page";
+    const org = typeof m.org === "string" && /^[0-9a-f-]{8,64}$/.test(m.org) ? m.org : null;
+    const qui = await compteDeLecture(org);
+    await noterCapture({ quand: Date.now(), quoi: "lecture", origine, courriel: qui.courriel || null, resume: L.resumeFenetres(m.fenetres), chemin: String(m.chemin || "").slice(0, 120) });
+    const lecture = { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles, origine };
+    if (qui.attendre) { // un autre compte que l'actif, pas encore vu : on attend son courriel (il arrive d'habitude dans la seconde)
+      const parOrgEnAttente = await lire("claudeOrgEnAttente", {});
+      parOrgEnAttente[org] = L.fusionnerLectures(parOrgEnAttente[org], lecture);
+      await ecrire("claudeOrgEnAttente", parOrgEnAttente);
+      return { ok: true };
+    }
+    if (!qui.courriel) {
+      await ecrire("claudeEnAttente", lecture);
       await noterEtat({ claudeInconnu: true, message: "Chiffres Claude reçus : il manque le courriel du compte (écris-le ci-dessous)." });
       return { ok: true };
     }
-    await envoyer({ type: "claude", courriel, fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles });
+    envoyer({ type: "claude", courriel: qui.courriel, ...lecture });
     return { ok: true };
   }
   if (m.type === "lecture" && m.source === "antigravity" && vientDe(expediteur, "https://antigravity.google.com/")) {
@@ -165,7 +265,7 @@ async function traiter(m, expediteur) {
     if (!courriel) { await ecrire("googleEnAttente", { quand: Date.now(), fenetres: m.fenetres }); await noterEtat({ googleInconnu: true }); return { ok: true }; }
     if (m.courriel) await ecrire("googleActif", m.courriel);
     await noterEtat({ googleInconnu: false });
-    await envoyer({ type: "google", courriel, fenetres: m.fenetres });
+    envoyer({ type: "google", courriel, fenetres: m.fenetres });
     return { ok: true };
   }
   if (m.type === "comptes-connus") {
@@ -202,7 +302,7 @@ async function traiter(m, expediteur) {
     const enAttente = await lire("claudeEnAttente", null);
     await ecrire("claudeEnAttente", null);
     await noterEtat({ claudeInconnu: false });
-    if (enAttente) await envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles });
+    if (enAttente) envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles, origine: enAttente.origine });
     return { ok: true };
   }
   if (m.type === "compte-google-choisi" && vientDe(expediteur, chrome.runtime.getURL(""))) {
@@ -210,7 +310,7 @@ async function traiter(m, expediteur) {
     const enAttente = await lire("googleEnAttente", null);
     await ecrire("googleEnAttente", null);
     await noterEtat({ googleInconnu: false });
-    if (enAttente) await envoyer({ type: "google", courriel: m.courriel, fenetres: enAttente.fenetres });
+    if (enAttente) envoyer({ type: "google", courriel: m.courriel, fenetres: enAttente.fenetres });
     return { ok: true };
   }
   return { ok: false };
@@ -242,21 +342,38 @@ async function verifierMiseAJour(recharger) {
 }
 
 async function renvoyer() {
-  const aRenvoyer = await lire("aRenvoyer", {});
-  for (const lecture of Object.values(aRenvoyer)) await envoyer(lecture);
+  const anciennes = await lire("aRenvoyer", null); // file des versions d'avant 1.6
+  if (anciennes) { await chrome.storage.local.remove("aRenvoyer"); for (const lecture of Object.values(anciennes)) await envoyer(lecture); }
+  await enFile(viderTout);
+}
+
+// Après une installation ou une mise à jour, les onglets déjà ouverts n'ont plus de capteur qui marche :
+// on le remet tout de suite (sinon il faudrait recharger chaque onglet claude.ai ou Antigravity).
+async function reinjecter() {
+  const injecter = async (motif, fichiers, monde) => {
+    for (const onglet of await chrome.tabs.query({ url: motif })) {
+      try { await chrome.scripting.executeScript({ target: { tabId: onglet.id }, files: fichiers, world: monde }); } catch { /* onglet fermé ou spécial */ }
+    }
+  };
+  await injecter("https://claude.ai/*", ["claude-page.js"], "MAIN");
+  await injecter("https://claude.ai/*", ["logique.js", "claude-relais.js"], "ISOLATED");
+  await injecter("https://antigravity.google.com/*", ["logique.js", "antigravity.js"], "ISOLATED");
 }
 
 const programmer = () => {
   chrome.alarms.create("miseAJour", { periodInMinutes: 30, delayInMinutes: 1 });
   chrome.alarms.create("renvoi", { periodInMinutes: 2 });
 };
-chrome.runtime.onInstalled.addListener(programmer);
+chrome.runtime.onInstalled.addListener(() => { programmer(); reinjecter(); });
 chrome.runtime.onStartup.addListener(programmer);
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "miseAJour") verifierMiseAJour(true);
   if (a.name === "renvoi") renvoyer();
+  if (a.name === "vider") enFile(viderTout);
 });
 
+const EN_ORDRE = new Set(["compte-claude", "lecture", "diagnostic-claude", "compte-claude-choisi", "compte-google-choisi"]);
+let ordre = Promise.resolve();
 chrome.runtime.onMessage.addListener((message, expediteur, repondre) => {
   if (message && message.type === "mettre-a-jour" && vientDe(expediteur, chrome.runtime.getURL(""))) {
     repondre({ ok: true });
@@ -267,6 +384,10 @@ chrome.runtime.onMessage.addListener((message, expediteur, repondre) => {
     Promise.all([verifierMiseAJour(false), renvoyer()]).then(() => repondre({ ok: true }));
     return true;
   }
-  traiter(message, expediteur).then(repondre, (e) => repondre({ ok: false, erreur: String(e) }));
+  // Les messages des pages sur les comptes et les lectures sont traités dans l'ordre d'arrivée
+  // (le courriel du compte, puis ses chiffres) : jamais deux à la fois.
+  const p = message && EN_ORDRE.has(message.type) ? (ordre = ordre.then(() => traiter(message, expediteur))) : traiter(message, expediteur);
+  ordre = ordre.catch(() => undefined);
+  p.then(repondre, (e) => repondre({ ok: false, erreur: String(e) }));
   return true;
 });

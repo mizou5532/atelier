@@ -1,5 +1,7 @@
 // Atelier – quotas, sur Antigravity : lit le panneau « Usage » quand il s'ouvre (menu du modèle → View Usage). Ne clique sur rien.
 (() => {
+  // Réinjecté après une mise à jour de l'extension : la nouvelle copie remplace l'ancienne.
+  if (typeof globalThis.__atelierAntigravityArreter === "function") { try { globalThis.__atelierAntigravityArreter(); } catch { /* rien */ } }
   const L = globalThis.AtelierLogique;
   let dernier = "";
   let minuterie = null;
@@ -53,6 +55,7 @@
 
   function lire() {
     minuterie = null;
+    try { if (!chrome.runtime || !chrome.runtime.id) { arreter(); return; } } catch { arreter(); return; } // extension rechargée
     for (const p of panneaux()) {
       const texte = texteDe(p);
       const fenetres = L.lirePanneauAntigravity(texte, Date.now());
@@ -64,7 +67,9 @@
     }
   }
 
-  new MutationObserver(() => { if (!minuterie) minuterie = setTimeout(lire, 400); })
-    .observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  const observateur = new MutationObserver(() => { if (!minuterie) minuterie = setTimeout(lire, 400); });
+  observateur.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  function arreter() { observateur.disconnect(); clearTimeout(minuterie); minuterie = null; }
+  globalThis.__atelierAntigravityArreter = arreter;
   lire();
 })();

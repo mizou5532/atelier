@@ -159,8 +159,7 @@ test("courriel pas encore associé dans Atelier (202) : la lecture est renvoyée
   await fenetre.goto(`chrome-extension://${id}/fenetre.html`); // ouvrir la fenêtre relance les envois en attente
   await attendre(() => recus.length === 2);
   assert.equal(recus[1].courriel, "g1@gmail.com");
-  const attente = await travailleur.evaluate(() => chrome.storage.local.get("aRenvoyer"));
-  assert.deepEqual(attente.aRenvoyer, {});
+  await attendre(async () => Object.keys((await travailleur.evaluate(() => chrome.storage.local.get("aEnvoyer"))).aEnvoyer || {}).length === 0);
   await fenetre.close();
   await page.close();
 });

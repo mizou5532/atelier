@@ -101,6 +101,7 @@
   summary { cursor: pointer; color: var(--mut); font-size: 12px; padding: 3px 0; }
   details h2 { margin: 10px 0 3px; font-size: 11px; font-weight: 600; color: var(--mut); text-transform: uppercase; letter-spacing: .04em; }
   details p { margin: 6px 0 0; }
+  details li.attente { color: var(--vieux); }
   ul { margin: 0; padding-left: 18px; font-size: 12px; }
   .bouton { display: inline-block; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; font-size: 12.5px; }
   .bouton:hover { border-color: var(--mut); }
@@ -153,6 +154,8 @@
     <button id="mettreAJour" class="bouton" type="button" hidden>Mettre à jour maintenant</button>
     <h2>Dernières lectures envoyées d'ici</h2>
     <ul id="lectures"><li class="discret">Ouvre ta page Usage sur claude.ai, ou « View Usage » dans Antigravity.</li></ul>
+    <h2>Dernières captures sur claude.ai</h2>
+    <ul id="captures"><li class="discret">Rien capté encore : regarde ton quota sur claude.ai (page Usage, ou sous une conversation).</li></ul>
     <h2>Sessions Claude gardées sur ce Mac</h2>
     <ul id="sessions"><li class="discret">Aucune pour l'instant.</li></ul>
   </details>

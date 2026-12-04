@@ -220,7 +220,7 @@ async function relire() {
 }
 
 async function afficherExtension() {
-  const d = await chrome.storage.local.get(["etat", "lectures", "sessionsClaude", "claudeActif", "miseAJour"]);
+  const d = await chrome.storage.local.get(["etat", "lectures", "sessionsClaude", "claudeActif", "miseAJour", "captures", "aEnvoyer"]);
   const maintenant = Date.now();
   const maj = d.miseAJour || {};
   const version = chrome.runtime.getManifest().version;
@@ -239,13 +239,22 @@ async function afficherExtension() {
   $("google").hidden = !etat.googleInconnu;
   $("claude").hidden = !etat.claudeInconnu;
 
-  const entrees = Object.entries(d.lectures || {});
-  if (entrees.length) {
-    $("lectures").replaceChildren(...entrees.map(([cle, l]) => {
+  const aEnvoyer = d.aEnvoyer || {};
+  const cles = [...new Set([...Object.keys(d.lectures || {}), ...Object.keys(aEnvoyer)])];
+  if (cles.length) {
+    $("lectures").replaceChildren(...cles.map((cle) => {
       const [type, courriel] = cle.split(":");
-      const resume = (l.fenetres || []).map((f) => `${f.fenetre} ${Math.round(100 - f.reste)} %`).join(" · ");
-      return creer("li", { texte: `${type === "claude" ? "Claude" : "Google"} · ${courriel} — ${resume} (${depuis(l.quand, maintenant)})` });
+      const l = (d.lectures || {})[cle];
+      const nom = `${type === "claude" ? "Claude" : "Google"} · ${courriel}`;
+      if (aEnvoyer[cle]) return creer("li", { texte: `${nom} — ${L.resumeFenetres(aEnvoyer[cle].fenetres)} : en attente d'envoi (repart toute seule)`, class: "attente" });
+      return creer("li", { texte: `${nom} — ${L.resumeFenetres(l.fenetres)} (${depuis(l.quand, maintenant)})` });
     }));
+  }
+  const captures = (d.captures || []).slice(0, 6);
+  if (captures.length) {
+    $("captures").replaceChildren(...captures.map((c) => c.quoi === "illisible"
+      ? creer("li", { texte: `${depuis(c.quand, maintenant)} · quota vu mais pas compris (${c.chemin || "?"}) : l'extension doit être ajustée.`, class: "attente" })
+      : creer("li", { texte: `${depuis(c.quand, maintenant)} · ${c.origine === "conversation" ? "sous une conversation" : "page Usage"} · ${c.courriel || "compte inconnu"} — ${c.resume || "—"}` })));
   }
   const courriels = Object.keys(d.sessionsClaude || {});
   if (courriels.length) $("sessions").replaceChildren(...courriels.map((c) => creer("li", { texte: `${c}${c === d.claudeActif ? " (actif)" : ""}` })));
@@ -271,7 +280,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && ouvertId !== null) { e.preventDefault(); basculer(ouvertId); }
 });
 chrome.storage.onChanged.addListener((changements) => {
-  if (changements.etat || changements.lectures || changements.sessionsClaude || changements.miseAJour) afficherExtension();
+  if (changements.etat || changements.lectures || changements.sessionsClaude || changements.miseAJour || changements.captures || changements.aEnvoyer) afficherExtension();
   if (changements.options) { formatSemaine = (changements.options.newValue || {}).retourSemaine || "jours"; afficherComptes(); }
 });
 
