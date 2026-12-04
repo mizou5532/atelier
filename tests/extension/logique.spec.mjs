@@ -194,3 +194,37 @@ test("adresse à ouvrir : https seulement", () => {
   assert.equal(L.adresseSure("chrome://settings"), null);
   assert.equal(L.adresseSure(null), null);
 });
+
+test("retour de la semaine : jours (par défaut), jours et heures, heures, jour, jour et heure", () => {
+  const dans = (min) => ({ reste: 40, etat: "normal", reinit: { relatif: "dans 3 jours", heure: "21 h", jour: "ven.", le: new Date(M + min * 60_000).toISOString() } });
+  const f60 = dans(60 * 60);
+  assert.equal(L.retourSemaine(f60, "jours", M), "3 jours"); // 2,5 jours, arrondi
+  assert.equal(L.retourSemaine(f60, undefined, M), "3 jours");
+  assert.equal(L.retourSemaine(f60, "bidon", M), "3 jours");
+  assert.equal(L.retourSemaine(f60, "joursHeures", M), "2 j 12 h");
+  assert.equal(L.retourSemaine(f60, "heures", M), "60 h");
+  assert.equal(L.retourSemaine(f60, "jour", M), "ven.");
+  assert.equal(L.retourSemaine(f60, "jourHeure", M), "ven. 21 h");
+  assert.equal(L.retourSemaine(dans(30 * 60), "jours", M), "1 jour");
+  assert.equal(L.retourSemaine(dans(72 * 60), "joursHeures", M), "3 j");
+  // À moins de 24 h : la durée, sauf « jour et heure ».
+  assert.equal(L.retourSemaine(dans(5 * 60), "jours", M), "5 h");
+  assert.equal(L.retourSemaine(dans(5 * 60), "jour", M), "5 h");
+  assert.equal(L.retourSemaine(dans(29), "heures", M), "29 min");
+  assert.equal(L.retourSemaine(dans(5 * 60), "jourHeure", M), "ven. 21 h");
+  // Réinitialisée ou sans heure de retour : rien.
+  assert.equal(L.retourSemaine({ reste: 100, etat: "plein", reinit: f60.reinit }, "jours", M), null);
+  assert.equal(L.retourSemaine({ reste: 40, etat: "normal" }, "jours", M), null);
+  // Atelier plus ancien (sans heure exacte) : le texte qu'il donne.
+  const ancien = { reste: 40, etat: "normal", reinit: { relatif: "dans 3 jours", heure: "21 h", jour: "ven." } };
+  assert.equal(L.retourSemaine(ancien, "jours", M), "3 jours");
+  assert.equal(L.retourSemaine(ancien, "jour", M), "ven.");
+  assert.deepEqual([...brut.FORMATS_SEMAINE], ["jours", "joursHeures", "heures", "jour", "jourHeure"]);
+});
+
+test("retour en clair, plus précis avec l'heure exacte", () => {
+  const f = { reste: 40, etat: "normal", reinit: { relatif: "dans 3 jours", heure: "21 h", jour: "ven.", le: new Date(M + 60 * 3_600_000).toISOString() } };
+  assert.equal(L.retourLong(f, M), "revient dans 2 j 12 h (ven. à 21 h)");
+  const proche = { reste: 40, etat: "normal", reinit: { relatif: "dans 3 h", heure: "15 h", jour: "jeu.", le: new Date(M + 3 * 3_600_000).toISOString() } };
+  assert.equal(L.retourLong(proche, M), "revient dans 3 h (à 15 h)");
+});

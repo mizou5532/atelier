@@ -16,6 +16,7 @@ let donnees = null; // { quand, quotas } : la dernière réponse d'Atelier (gard
 let lecture = { ok: null }; // ce qu'Atelier a répondu cette fois-ci (null : pas encore)
 let ouvertId = null; // le compte dont les détails sont ouverts
 let atelier = ATELIER_PAR_DEFAUT;
+let formatSemaine = "jours"; // Options → « Retour de la semaine »
 
 const $ = (id) => document.getElementById(id);
 
@@ -64,7 +65,7 @@ function phraseCompte(q) {
   const morceau = (nom, f) => {
     const u = L.utilisePct(f);
     if (u === null) return `${nom} : inconnu`;
-    const r = L.retourLong(f);
+    const r = L.retourLong(f, Date.now());
     return `${nom} : ${u} % utilisés${r ? `, ${r}` : ""}`;
   };
   return `Ouvrir ${q.nom} · ${morceau("5 h", cinq)} · ${morceau("semaine", semaine)}`;
@@ -94,7 +95,7 @@ function carte(q, maintenant) {
   return creer("article", { class: `compte${ouvert ? " ouvert" : ""}`, "data-compte": q.compteId, "data-type": q.type },
     creer("div", { class: "compte-tete" }, creer("span", { class: "nom", texte: q.nom }), info),
     creer("button", { class: "anneaux", type: "button", "data-focus": `anneaux-${q.compteId}`, "aria-label": phraseCompte(q), title: `Ouvrir ${q.nom}`, onclick: () => ouvrir(q) }, dessin),
-    creer("div", { class: "lignes" }, ligne(f, false, u5, L.retourCourt(cinq)), ligne(f, true, us, L.retourCourt(semaine))),
+    creer("div", { class: "lignes" }, ligne(f, false, u5, L.retourCourt(cinq)), ligne(f, true, us, L.retourSemaine(semaine, formatSemaine, maintenant))),
     creer("p", { class: `lu ${fr.niveau}` }, creer("i", { class: `point ${fr.niveau}` }), phraseLu(fr)));
 }
 
@@ -107,7 +108,7 @@ function rangeeDetail(q, f, nom, couleur, maintenant) {
     creer("dt", null, creer("i", couleur ? { class: "pas", style: `background: ${couleur}` } : { class: "pas creux" }), nom),
     creer("dd", null,
       creer("b", { texte: u === null ? "— pas encore lu" : `${u} % utilisés` }),
-      L.retourLong(f) ? creer("span", { texte: L.retourLong(f) }) : null,
+      L.retourLong(f, maintenant) ? creer("span", { texte: L.retourLong(f, maintenant) }) : null,
       lu ? creer("span", { texte: lu }) : null));
 }
 
@@ -271,11 +272,13 @@ document.addEventListener("keydown", (e) => {
 });
 chrome.storage.onChanged.addListener((changements) => {
   if (changements.etat || changements.lectures || changements.sessionsClaude || changements.miseAJour) afficherExtension();
+  if (changements.options) { formatSemaine = (changements.options.newValue || {}).retourSemaine || "jours"; afficherComptes(); }
 });
 
 (async function demarrer() {
   const d = await chrome.storage.local.get(["options", "quotasAtelier"]);
   atelier = ((d.options && d.options.atelier) || ATELIER_PAR_DEFAUT).replace(/\/+$/, "");
+  formatSemaine = (d.options && d.options.retourSemaine) || "jours";
   $("ouvrirAtelier").href = `${atelier}/quotas`;
   if (d.quotasAtelier && Array.isArray(d.quotasAtelier.quotas)) donnees = d.quotasAtelier; // tout de suite, puis relu
   afficherAtelier();

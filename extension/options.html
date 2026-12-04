@@ -6,15 +6,24 @@
 <style>
   body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 560px; margin: 32px auto; padding: 0 16px; color: #111827; background: #fff; }
   label { display: block; margin: 12px 0 4px; font-weight: 600; }
-  input { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #D1D5DB; }
+  input, select { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #D1D5DB; }
   button { font: inherit; margin-top: 16px; padding: 8px 14px; border-radius: 8px; border: 1px solid #D1D5DB; background: #F9FAFB; cursor: pointer; }
   .discret { color: #6B7280; font-size: 13px; }
-  @media (prefers-color-scheme: dark) { body { background: #111827; color: #F9FAFB; } input, button { background: #1F2937; border-color: #374151; color: #F9FAFB; } .discret { color: #9CA3AF; } }
+  @media (prefers-color-scheme: dark) { body { background: #111827; color: #F9FAFB; } input, select, button { background: #1F2937; border-color: #374151; color: #F9FAFB; } .discret { color: #9CA3AF; } }
 </style>
 </head>
 <body>
   <h1>Atelier – quotas</h1>
   <p class="discret">Rien à changer d'habitude : l'extension utilise ta session Atelier ouverte dans Chrome.</p>
+  <label for="retourSemaine">Retour de la semaine (dans la fenêtre de l'extension)</label>
+  <select id="retourSemaine">
+    <option value="jours">Dans combien de jours (↻ 3 jours) · par défaut</option>
+    <option value="joursHeures">Jours et heures (↻ 2 j 12 h)</option>
+    <option value="heures">Dans combien d'heures (↻ 60 h)</option>
+    <option value="jour">Le jour (↻ ven.)</option>
+    <option value="jourHeure">Le jour et l'heure (↻ ven. 21 h)</option>
+  </select>
+  <p class="discret">À moins de 24 h du retour, la fenêtre montre les heures (↻ 5 h). Le calendrier a son propre choix dans ses Réglages.</p>
   <label for="atelier">Adresse d'Atelier</label>
   <input id="atelier" type="url" placeholder="https://atelier.hamzahlal86.workers.dev">
   <label for="jetonId">Jeton de service (facultatif) : identifiant</label>

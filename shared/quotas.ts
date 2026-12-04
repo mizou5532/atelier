@@ -4,14 +4,14 @@ export type LigneQuota = { utilise_pct: number | null; bloque: number; reinit_le
 export type VueQuota = {
   reste: number | null;
   etat: "normal" | "plein" | "bloque" | "a_confirmer" | "inconnu";
-  reinit?: { relatif: string; heure: string; jour: string };
+  reinit?: { relatif: string; heure: string; jour: string; le: string }; // le : l'heure exacte du retour (ISO)
 };
 
 const JOUR = 86_400_000;
 
 export function vueQuota(q: LigneQuota, maintenant: Date): VueQuota {
   if (q.reinit_le && new Date(q.reinit_le).getTime() <= maintenant.getTime()) return { reste: 100, etat: "plein" };
-  const reinit = q.reinit_le ? { relatif: dans(q.reinit_le, maintenant), heure: heureMontreal(q.reinit_le), jour: jourMontreal(q.reinit_le) } : undefined;
+  const reinit = q.reinit_le ? { relatif: dans(q.reinit_le, maintenant), heure: heureMontreal(q.reinit_le), jour: jourMontreal(q.reinit_le), le: q.reinit_le } : undefined;
   if (q.bloque) return { reste: 0, etat: "bloque", reinit };
   if (q.utilise_pct === null) return { reste: null, etat: "inconnu", reinit };
   const reste = Math.max(0, Math.min(100, Math.round(100 - q.utilise_pct)));

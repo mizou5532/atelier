@@ -245,7 +245,7 @@ const ilYa = (min) => new Date(Date.now() - min * 60_000).toISOString();
 const fen = (fenetre, reste, min, reinit, origine = "ecran") => ({ fenetre, reste, etat: "normal", source: "auto", origine, majRelatif: "", majLe: ilYa(min), ...(reinit ? { reinit } : {}) });
 const QUOTAS = [
   { compteId: 1, nom: "Claude 1", type: "claude", courriel: "a@exemple.ca", ouvrir: "https://claude.ai/code", plusLibre: false, etoile: null, resetsDisponibles: null, resetRecu: null,
-    fenetres: [fen("session", 84, 12, { relatif: "dans 3 h", heure: "17 h", jour: "jeu." }), fen("semaine", 7, 15, { relatif: "dans 2 jours", heure: "21 h", jour: "ven." }), fen("semaine · Sonnet", 90, 15)] },
+    fenetres: [fen("session", 84, 12, { relatif: "dans 3 h", heure: "17 h", jour: "jeu." }), fen("semaine", 7, 15, { relatif: "dans 3 jours", heure: "21 h", jour: "ven.", le: new Date(Date.now() + 60 * 3_600_000).toISOString() }), fen("semaine · Sonnet", 90, 15)] },
   { compteId: 2, nom: "Claude 2", type: "claude", courriel: "b@exemple.ca", ouvrir: "https://claude.ai/code", plusLibre: false, etoile: null,
     resetsDisponibles: { nombre: 1, prochaineFin: "2099-12-10T22:00:00Z" }, resetRecu: null, fenetres: [fen("session", 99, 30 * 60), fen("semaine", 70, 30 * 60)] },
   { compteId: 3, nom: "Google 1", type: "google", courriel: "g1@gmail.com", ouvrir: "https://antigravity.google.com/remote", plusLibre: false, etoile: null, resetsDisponibles: null, resetRecu: null,
@@ -262,7 +262,8 @@ test("fenêtre : les anneaux des 4 comptes, et ⓘ dit quand chaque compte a ét
   assert.equal(await fenetre.locator(".compte").count(), 4);
   const c1 = fenetre.locator('.compte[data-compte="1"]');
   const texte1 = await c1.innerText();
-  for (const morceau of ["Claude 1", "16 %", "↻ 3 h", "93 %", "↻ ven.", "lu il y a 12 min"]) assert.ok(texte1.includes(morceau), `${morceau} dans ${texte1}`);
+  // Retour de la semaine : « dans combien de jours » par défaut.
+  for (const morceau of ["Claude 1", "16 %", "↻ 3 h", "93 %", "↻ 3 jours", "lu il y a 12 min"]) assert.ok(texte1.includes(morceau), `${morceau} dans ${texte1}`);
   assert.equal(await fenetre.locator('.compte[data-compte="2"] .lu.perime').count(), 1);
   assert.equal(await fenetre.locator('.compte[data-compte="3"] .lu.vieux').count(), 1);
   assert.match(await fenetre.locator('.compte[data-compte="4"]').innerText(), /jamais lu/);
@@ -275,7 +276,7 @@ test("fenêtre : les anneaux des 4 comptes, et ⓘ dit quand chaque compte a ét
   await info.click();
   assert.equal(await info.getAttribute("aria-expanded"), "true");
   const detail = await fenetre.locator("#detail-1").innerText();
-  for (const morceau of ["À jour", "a@exemple.ca", "il y a 12 min", "aujourd'hui à", "lu à l'écran", "revient dans 3 h (à 17 h)", "revient dans 2 jours (ven. à 21 h)", "Semaine · Sonnet", "10 % utilisés"]) {
+  for (const morceau of ["À jour", "a@exemple.ca", "il y a 12 min", "aujourd'hui à", "lu à l'écran", "revient dans 3 h (à 17 h)", "revient dans 2 j 12 h (ven. à 21 h)", "Semaine · Sonnet", "10 % utilisés"]) {
     assert.ok(detail.includes(morceau), `${morceau} dans ${detail}`);
   }
   await fenetre.keyboard.press("Escape");
@@ -285,6 +286,14 @@ test("fenêtre : les anneaux des 4 comptes, et ⓘ dit quand chaque compte a ét
   assert.match(detail2, /Plus à jour/);
   assert.match(detail2, /Reset gratuit disponible : 1/);
   assert.match(detail2, /Pour relire/);
+
+  // Le choix des Options s'applique tout de suite : « ↻ 60 h », puis « ↻ ven. ».
+  const options = (await travailleur.evaluate(() => chrome.storage.local.get("options"))).options;
+  await travailleur.evaluate((o) => chrome.storage.local.set({ options: { ...o, retourSemaine: "heures" } }), options);
+  await fenetre.waitForFunction(() => document.querySelector('.compte[data-compte="1"]').innerText.includes("↻ 60 h"));
+  await travailleur.evaluate((o) => chrome.storage.local.set({ options: { ...o, retourSemaine: "jour" } }), options);
+  await fenetre.waitForFunction(() => document.querySelector('.compte[data-compte="1"]').innerText.includes("↻ ven."));
+  await travailleur.evaluate((o) => chrome.storage.local.set({ options: o }), options);
 
   // Les chiffres sont gardés pour la prochaine ouverture.
   const garde = await travailleur.evaluate(() => chrome.storage.local.get("quotasAtelier"));
@@ -309,4 +318,16 @@ test("fenêtre : session Atelier expirée, les derniers chiffres restent avec un
   assert.equal(await fenetre.locator(".compte").count(), 4); // les chiffres gardés
   assert.match(await fenetre.locator("#sousTitre").innerText(), /Chiffres gardés/);
   await fenetre.close();
+});
+
+test("options : le choix du retour de la semaine est gardé", async () => {
+  const id = new URL(travailleur.url()).host;
+  const page = await contexte.newPage();
+  await page.goto(`chrome-extension://${id}/options.html`);
+  assert.equal(await page.locator("#retourSemaine").inputValue(), "jours"); // par défaut
+  await page.selectOption("#retourSemaine", "joursHeures");
+  await attendre(async () => (await travailleur.evaluate(() => chrome.storage.local.get("options"))).options.retourSemaine === "joursHeures");
+  const o = (await travailleur.evaluate(() => chrome.storage.local.get("options"))).options;
+  assert.equal(o.atelier, contexte.atelier); // l'adresse d'Atelier n'est pas touchée
+  await page.close();
 });

@@ -165,14 +165,56 @@
     return /jour/.test(relatif) ? String(jour || "") || null : relatif.replace(/^dans /, "");
   }
 
-  /** Quand ça revient, en clair : « revient dans 3 h (à 17 h) », « revient dans 2 jours (ven. à 21 h) ». */
-  function retourLong(f) {
+  /** Quand ça revient, en clair : « revient dans 3 h (à 17 h) », « revient dans 2 j 12 h (ven. à 21 h) ». */
+  function retourLong(f, maintenant) {
     if (!f) return null;
     if (f.etat === "plein") return "déjà réinitialisée";
     if (!f.reinit || typeof f.reinit.relatif !== "string") return null;
     const { relatif, heure, jour } = f.reinit;
-    if (relatif === "maintenant") return "revient maintenant";
-    return `revient ${relatif} (${/jour/.test(relatif) ? `${jour} ` : ""}à ${heure})`;
+    const min = minutesAvant(f.reinit, maintenant);
+    if (relatif === "maintenant" || (min !== null && min <= 0)) return "revient maintenant";
+    const loin = min !== null ? min >= JOUR_MIN : /jour/.test(relatif);
+    const dans = min !== null ? (loin ? joursHeures(min) : dureeCourte(min)) : relatif.replace(/^dans /, "");
+    return `revient dans ${dans} (${loin ? `${jour} ` : ""}à ${heure})`;
+  }
+
+  // --- Retour de la semaine, au choix (réglage « Retour de la semaine ») ---
+  const JOUR_MIN = 24 * 60;
+  const FORMATS_SEMAINE = ["jours", "joursHeures", "heures", "jour", "jourHeure"];
+  /** Minutes avant le retour, d'après l'heure exacte envoyée par Atelier (null si Atelier ne l'a pas donnée). */
+  function minutesAvant(reinit, maintenant) {
+    const t = reinit && typeof reinit.le === "string" ? Date.parse(reinit.le) : NaN;
+    return Number.isNaN(t) || typeof maintenant !== "number" ? null : Math.ceil((t - maintenant) / 60_000);
+  }
+  /** « 29 min », « 5 h », « 60 h ». */
+  const dureeCourte = (min) => (min < 60 ? `${Math.max(1, min)} min` : `${Math.round(min / 60)} h`);
+  /** « 2 j 12 h », « 3 j ». */
+  function joursHeures(min) {
+    const h = Math.round(min / 60);
+    return h % 24 ? `${Math.floor(h / 24)} j ${h % 24} h` : `${h / 24} j`;
+  }
+
+  /**
+   * Quand revient une limite de la semaine, selon le format choisi :
+   * jours « 3 jours » (par défaut) · joursHeures « 2 j 12 h » · heures « 60 h » · jour « ven. » · jourHeure « ven. 21 h ».
+   * À moins de 24 h, « jours », « joursHeures » et « jour » donnent la durée (« 5 h »).
+   */
+  function retourSemaine(f, format, maintenant) {
+    if (!f || !f.reinit || f.etat === "plein") return null;
+    const choix = FORMATS_SEMAINE.includes(format) ? format : "jours";
+    const { jour, heure } = f.reinit;
+    if (choix === "jourHeure" && jour && heure) return `${jour} ${heure}`;
+    const min = minutesAvant(f.reinit, maintenant);
+    if (min === null) { // Atelier plus ancien : seulement le texte « dans 3 jours »
+      if (choix === "jour" || choix === "jourHeure") return retourCourt(f);
+      return typeof f.reinit.relatif === "string" ? f.reinit.relatif.replace(/^dans /, "") : null;
+    }
+    if (min <= 0) return "maintenant";
+    if (choix === "heures" || min < JOUR_MIN) return dureeCourte(min);
+    if (choix === "jour") return jour || dureeCourte(min);
+    if (choix === "joursHeures") return joursHeures(min);
+    const j = Math.round(min / JOUR_MIN);
+    return `${j} jour${j > 1 ? "s" : ""}`;
   }
 
   /** Les deux fenêtres des anneaux (5 h dehors, semaine dedans) et les autres limites du compte. */
@@ -242,5 +284,5 @@
     }
   }
 
-  racine.AtelierLogique = { utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
+  racine.AtelierLogique = { FORMATS_SEMAINE, retourSemaine, utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, doitEnvoyer, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
 })(typeof globalThis !== "undefined" ? globalThis : self);

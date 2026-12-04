@@ -219,6 +219,8 @@ describe("résumé des quotas pour le calendrier (liaison interne entre Workers)
     expect(g1.session).toMatchObject({ reste: 100, etat: "normal" });
     expect(g1.semaine.reste).toBe(79);
     expect(g1.semaine.reinit.relatif).toMatch(/^dans/);
+    // L'heure exacte du retour, pour que le calendrier puisse afficher « dans 3 jours », « dans 60 h » ou « ven. ».
+    expect(Math.abs(Date.parse(g1.semaine.reinit.le) - (Date.now() + 86_400_000))).toBeLessThan(5_000);
     expect(v.comptes[0]).toMatchObject({ session: null, semaine: null });
   });
 
