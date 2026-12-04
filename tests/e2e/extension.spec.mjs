@@ -39,6 +39,16 @@ const attendre = async (condition, ms = 8000) => {
   throw new Error("délai dépassé");
 };
 
+/** Oublie « déjà envoyé », après avoir laissé l'envoi du scénario d'avant se noter jusqu'au bout (après la réponse d'Atelier). */
+async function oublierEnvois() {
+  const fin = Date.now() + 3_000;
+  while (Date.now() < fin && Object.keys((await travailleur.evaluate(() => chrome.storage.local.get("aEnvoyer"))).aEnvoyer || {}).length) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await new Promise((r) => setTimeout(r, 400));
+  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
+}
+
 before(async () => {
   atelier = createServer((req, res) => {
     let corps = "";
@@ -148,7 +158,7 @@ test("Antigravity : le panneau View Usage envoie les 4 fenêtres du bon compte",
 test("courriel pas encore associé dans Atelier (202) : la lecture est renvoyée ensuite", async () => {
   reponseAtelier = 202;
   recus.length = 0;
-  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
+  await oublierEnvois();
   const page = await contexte.newPage();
   await page.goto("https://antigravity.google.com/remote/abc");
   await page.click("#voir");
@@ -227,7 +237,7 @@ test("Atelier : un lien sans courriel reste un lien ordinaire", async () => {
 test("session Atelier expirée : l'extension demande de se reconnecter, sans planter", async () => {
   reponseAtelier = 302;
   recus.length = 0;
-  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
+  await oublierEnvois();
   const page = await contexte.newPage();
   await page.goto("https://antigravity.google.com/remote/abc");
   await page.click("#voir");

@@ -114,6 +114,26 @@ test("lectures qui attendent : les fenêtres se complètent, la plus récente ga
   assert.deepEqual(L.fusionnerLectures(undefined, flux), flux);
 });
 
+test("heure de lecture : chaque fenêtre garde la sienne, Atelier reçoit « il y a combien de secondes »", () => {
+  const M = 1_800_000_000_000;
+  // La page Usage lue il y a 10 min, puis une conversation il y a 20 s qui ne donne que la session.
+  const page = { type: "claude", courriel: "a@x.ca", quand: M - 600_000,
+    fenetres: L.horodaterFenetres([{ fenetre: "session", reste: 80, reinit_le: null }, { fenetre: "semaine", reste: 60, reinit_le: null }], M - 600_000) };
+  const flux = { type: "claude", courriel: "a@x.ca", quand: M - 20_000, fenetres: L.horodaterFenetres([{ fenetre: "session", reste: 70, reinit_le: null }], M - 20_000) };
+  const ensemble = L.fusionnerLectures(page, flux);
+  assert.deepEqual(L.fenetresPourAtelier(ensemble, M), [
+    { fenetre: "session", reste: 70, reinit_le: null, lu_il_y_a: 20 },
+    { fenetre: "semaine", reste: 60, reinit_le: null, lu_il_y_a: 600 }, // pas rajeunie par la conversation
+  ]);
+  // Déjà horodatée : on ne touche pas à son heure.
+  assert.equal(L.horodaterFenetres(flux.fenetres, M)[0].lu, M - 20_000);
+  // Une lecture d'avant (sans heure par fenêtre) prend l'heure de la lecture; sans heure du tout, rien n'est ajouté.
+  assert.deepEqual(L.fenetresPourAtelier({ quand: M - 5_000, fenetres: [{ fenetre: "session", reste: 1, reinit_le: null }] }, M), [{ fenetre: "session", reste: 1, reinit_le: null, lu_il_y_a: 5 }]);
+  assert.deepEqual(L.fenetresPourAtelier({ fenetres: [{ fenetre: "session", reste: 1, reinit_le: null }] }, M), [{ fenetre: "session", reste: 1, reinit_le: null }]);
+  assert.equal(L.ilYA(M + 60_000, M), 0); // horloge reculée : jamais négatif
+  assert.equal(L.fenetresPourAtelier({ quand: M, fenetres: Array.from({ length: 12 }, (_, i) => ({ fenetre: `f${i}`, reste: 1, reinit_le: null })) }, M).length, 8);
+});
+
 test("empreinte : les secondes de la réinitialisation ne comptent pas", () => {
   const a = L.empreinteLecture({ fenetres: [{ fenetre: "Gemini · semaine", reste: 79, reinit_le: 100 }] });
   const b = L.empreinteLecture({ fenetres: [{ fenetre: "Gemini · semaine", reste: 79, reinit_le: 160 }] });

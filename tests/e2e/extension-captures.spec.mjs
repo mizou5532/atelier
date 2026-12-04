@@ -46,11 +46,28 @@ const valeur = (lecture, fenetre) => lecture && (lecture.fenetres.find((f) => f.
 
 /** Remet l'extension à zéro entre deux scénarios (la pause de 15 s entre deux envois d'un même compte comprise). */
 async function remettre() {
+  // D'abord laisser finir l'envoi en cours du scénario d'avant : l'extension note « envoyé » après la réponse d'Atelier,
+  // donc après que le scénario a vu la lecture arriver. Effacé trop tôt, ce « envoyé » réapparaîtrait et ferait attendre
+  // la première lecture du scénario suivant (pause de 15 s).
+  await attendre(async () => Object.keys((await stockage("aEnvoyer")).aEnvoyer || {}).length === 0, 3_000).catch(() => undefined);
+  await pause(400);
   modeAtelier = "ok";
   Object.assign(reglages, { flux: "sse", usage: "fetch", envoi: "fetch", lent: false, delaiCompte: 0 });
   await travailleur.evaluate(() => chrome.storage.local.set({ envois: {}, aEnvoyer: {}, captures: [], claudeOrgEnAttente: {}, etat: {} }));
   recus.length = 0;
   heuresRecues.length = 0;
+}
+
+/**
+ * Oublie « déjà envoyé » (pour ne pas attendre la pause de 15 s entre deux envois d'un même compte), mais seulement
+ * une fois l'envoi en cours noté jusqu'au bout : l'extension écrit « envoyé » après la réponse d'Atelier.
+ */
+async function oublierEnvois() {
+  await attendre(async () => {
+    const { envois, aEnvoyer } = await stockage("envois", "aEnvoyer");
+    return Object.keys(aEnvoyer || {}).length === 0 && Object.keys(envois || {}).length > 0;
+  }, 5_000, "envoi noté par l'extension");
+  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
 }
 
 async function seConnecter(qui) {
@@ -357,6 +374,10 @@ test("page Utilisation ouverte directement : les 3 limites partent au bon compte
   assert.equal(valeur(lecture, "semaine"), reste(ORG_A, "semaine"));
   assert.equal(valeur(lecture, "semaine · Sonnet"), reste(ORG_A, "sonnet"));
   assert.equal(lecture.origine, "ecran");
+  for (const f of lecture.fenetres) { // chaque fenêtre dit depuis quand elle a été lue (ici : à l'instant), rien d'autre
+    assert.deepEqual(Object.keys(f).sort(), ["fenetre", "lu_il_y_a", "reinit_le", "reste"]);
+    assert.ok(f.lu_il_y_a >= 0 && f.lu_il_y_a <= 2, `lu il y a ${f.lu_il_y_a} s`);
+  }
   const { captures, orgsClaude } = await stockage("captures", "orgsClaude");
   assert.equal(captures[0].origine, "page");
   assert.equal(orgsClaude[ORG_A], "a@exemple.ca");
@@ -448,14 +469,14 @@ test("fetch avec un objet Request, et XMLHttpRequest pour la page Utilisation", 
   await page.goto("https://claude.ai/settings/usage");
   await page.waitForSelector("body[data-usage='1']");
   await attendre(() => recus.length === 1, 10_000, "lecture par XMLHttpRequest");
-  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} })); // la pause de 15 s est vérifiée plus haut
+  await oublierEnvois(); // la pause de 15 s est vérifiée plus haut
   await page.click("#nouveau");
   const n = await ecrireEtEnvoyer(page, "Avec un objet Request");
   await reponseFinie(page, n);
   const lecture = await attendre(() => recus.length === 2 && recus[1], 10_000, "lecture avec Request");
   assert.equal(valeur(lecture, "session"), reste(ORG_A, "cinq"));
   reglages.usage = "request";
-  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} }));
+  await oublierEnvois();
   await page.goto("https://claude.ai/settings/usage");
   await attendre(() => recus.length === 3, 10_000, "page Utilisation avec Request");
   await page.close();
@@ -594,7 +615,7 @@ test("deux onglets claude.ai ouverts : chacun est capté", async () => {
   let n = await ecrireEtEnvoyer(un, "Onglet un");
   await reponseFinie(un, n);
   await attendre(() => recus.length === 1, 10_000, "onglet un");
-  await travailleur.evaluate(() => chrome.storage.local.set({ envois: {} })); // la pause de 15 s est vérifiée plus haut
+  await oublierEnvois(); // la pause de 15 s est vérifiée plus haut
   await deux.bringToFront();
   n = await ecrireEtEnvoyer(deux, "Onglet deux");
   await reponseFinie(deux, n);
@@ -610,9 +631,12 @@ test("Atelier injoignable, puis revenu : la lecture attend et repart (rien de pe
   modeAtelier = "coupe";
   const page = await nouvellePage();
   await page.goto("https://claude.ai/new");
+  const avantLecture = Date.now();
   const n = await ecrireEtEnvoyer(page, "Pendant la panne");
   await reponseFinie(page, n);
+  const apresLecture = Date.now();
   await attendre(async () => (await stockage("etat")).etat?.atelier === "erreur", 10_000, "état erreur");
+  await pause(4_000); // la panne dure un peu
   assert.ok((await stockage("aEnvoyer")).aEnvoyer["claude:a@exemple.ca"], "la lecture attend");
   const fenetre = await nouvellePage();
   await fenetre.goto(`chrome-extension://${idExtension}/fenetre.html`);
@@ -624,6 +648,12 @@ test("Atelier injoignable, puis revenu : la lecture attend et repart (rien de pe
   await deNouveau.goto(`chrome-extension://${idExtension}/fenetre.html`); // ouvrir la fenêtre relance les envois
   const lecture = await attendre(() => lectureDe("a@exemple.ca"), 10_000, "renvoi après la panne");
   assert.equal(valeur(lecture, "session"), reste(ORG_A, "cinq"));
+  // Elle garde sa vraie heure : Atelier saura qu'elle date d'avant la panne (et ne la laissera pas écraser plus récent).
+  const recueA = heuresRecues.at(-1);
+  const age = lecture.fenetres.find((f) => f.fenetre === "session").lu_il_y_a;
+  assert.ok(age >= Math.floor((recueA - apresLecture) / 1000) && age <= Math.ceil((recueA - avantLecture) / 1000) + 1,
+    `lu il y a ${age} s (attendu entre ${Math.floor((recueA - apresLecture) / 1000)} et ${Math.ceil((recueA - avantLecture) / 1000) + 1})`);
+  assert.ok(age >= 4, "la durée de la panne est comptée");
   await attendre(async () => (await stockage("etat")).etat?.atelier === "ok", 5_000, "état ok");
   await deNouveau.click("#extension summary");
   await deNouveau.waitForFunction(() => !document.getElementById("lectures").innerText.includes("en attente"));

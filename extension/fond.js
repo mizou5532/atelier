@@ -38,6 +38,8 @@ function programmerVidage(dans) {
 
 /** Met la lecture dans la file (elle complète celle qui attend déjà pour ce compte), puis essaie de l'envoyer. */
 function envoyer(lecture) {
+  const quand = typeof lecture.quand === "number" ? lecture.quand : Date.now();
+  lecture = { ...lecture, quand, fenetres: L.horodaterFenetres(lecture.fenetres, quand) };
   return enFile(async () => {
     const cle = `${lecture.type}:${lecture.courriel}`;
     const aEnvoyer = await lire("aEnvoyer", {});
@@ -74,8 +76,12 @@ async function poster(lecture, maintenant) {
   const o = await options();
   const entetes = { "content-type": "application/json" };
   if (o.jetonId && o.jetonSecret) { entetes["CF-Access-Client-Id"] = o.jetonId; entetes["CF-Access-Client-Secret"] = o.jetonSecret; }
-  const corps = { type: lecture.type, courriel: lecture.courriel, origine: "ecran", fenetres: lecture.fenetres.slice(0, 8) };
-  if (lecture.type === "claude" && lecture.resetsDisponibles) corps.resetsDisponibles = lecture.resetsDisponibles;
+  const corps = { type: lecture.type, courriel: lecture.courriel, origine: "ecran", fenetres: L.fenetresPourAtelier(lecture, Date.now()) };
+  if (lecture.type === "claude" && lecture.resetsDisponibles) {
+    corps.resetsDisponibles = lecture.resetsDisponibles;
+    const lu = typeof lecture.resetsLu === "number" ? lecture.resetsLu : lecture.quand;
+    if (typeof lu === "number") corps.lu_il_y_a = L.ilYA(lu, Date.now());
+  }
   let r;
   try {
     r = await fetch(`${o.atelier}/api/quotas/lecture`, { method: "POST", headers: entetes, body: JSON.stringify(corps), credentials: "include", redirect: "manual" });
@@ -220,7 +226,7 @@ async function traiter(m, expediteur) {
     const enAttente = await lire("claudeEnAttente", null);
     if (enAttente && Date.now() - enAttente.quand < 30 * 60_000) {
       await ecrire("claudeEnAttente", null);
-      envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles, origine: enAttente.origine });
+      envoyer({ ...enAttente, type: "claude", courriel: m.courriel });
     }
     // Les chiffres d'une organisation arrivés juste avant le courriel de son compte.
     const parOrgEnAttente = await lire("claudeOrgEnAttente", {});
@@ -230,7 +236,7 @@ async function traiter(m, expediteur) {
       if (!l) continue;
       delete parOrgEnAttente[org];
       change = true;
-      if (Date.now() - l.quand < 30 * 60_000) envoyer({ type: "claude", courriel: m.courriel, fenetres: l.fenetres, resetsDisponibles: l.resetsDisponibles, origine: l.origine });
+      if (Date.now() - l.quand < 30 * 60_000) envoyer({ ...l, type: "claude", courriel: m.courriel });
     }
     if (change) await ecrire("claudeOrgEnAttente", parOrgEnAttente);
     return { ok: true };
@@ -245,7 +251,9 @@ async function traiter(m, expediteur) {
     const org = typeof m.org === "string" && /^[0-9a-f-]{8,64}$/.test(m.org) ? m.org : null;
     const qui = await compteDeLecture(org);
     await noterCapture({ quand: Date.now(), quoi: "lecture", origine, courriel: qui.courriel || null, resume: L.resumeFenetres(m.fenetres), chemin: String(m.chemin || "").slice(0, 120) });
-    const lecture = { quand: Date.now(), fenetres: m.fenetres, resetsDisponibles: m.resetsDisponibles, origine };
+    const quand = Date.now();
+    const lecture = { quand, fenetres: m.fenetres.map((f) => ({ ...f, lu: quand })), resetsDisponibles: m.resetsDisponibles, origine };
+    if (m.resetsDisponibles !== undefined) lecture.resetsLu = quand;
     if (qui.attendre) { // un autre compte que l'actif, pas encore vu : on attend son courriel (il arrive d'habitude dans la seconde)
       const parOrgEnAttente = await lire("claudeOrgEnAttente", {});
       parOrgEnAttente[org] = L.fusionnerLectures(parOrgEnAttente[org], lecture);
@@ -262,10 +270,11 @@ async function traiter(m, expediteur) {
   }
   if (m.type === "lecture" && m.source === "antigravity" && vientDe(expediteur, "https://antigravity.google.com/")) {
     const courriel = m.courriel || (await lire("googleActif", null));
-    if (!courriel) { await ecrire("googleEnAttente", { quand: Date.now(), fenetres: m.fenetres }); await noterEtat({ googleInconnu: true }); return { ok: true }; }
+    const quand = Date.now();
+    if (!courriel) { await ecrire("googleEnAttente", { quand, fenetres: m.fenetres }); await noterEtat({ googleInconnu: true }); return { ok: true }; }
     if (m.courriel) await ecrire("googleActif", m.courriel);
     await noterEtat({ googleInconnu: false });
-    envoyer({ type: "google", courriel, fenetres: m.fenetres });
+    envoyer({ type: "google", courriel, quand, fenetres: m.fenetres });
     return { ok: true };
   }
   if (m.type === "comptes-connus") {
@@ -302,7 +311,7 @@ async function traiter(m, expediteur) {
     const enAttente = await lire("claudeEnAttente", null);
     await ecrire("claudeEnAttente", null);
     await noterEtat({ claudeInconnu: false });
-    if (enAttente) envoyer({ type: "claude", courriel: m.courriel, fenetres: enAttente.fenetres, resetsDisponibles: enAttente.resetsDisponibles, origine: enAttente.origine });
+    if (enAttente) envoyer({ ...enAttente, type: "claude", courriel: m.courriel });
     return { ok: true };
   }
   if (m.type === "compte-google-choisi" && vientDe(expediteur, chrome.runtime.getURL(""))) {
@@ -310,7 +319,7 @@ async function traiter(m, expediteur) {
     const enAttente = await lire("googleEnAttente", null);
     await ecrire("googleEnAttente", null);
     await noterEtat({ googleInconnu: false });
-    if (enAttente) envoyer({ type: "google", courriel: m.courriel, fenetres: enAttente.fenetres });
+    if (enAttente) envoyer({ type: "google", courriel: m.courriel, quand: enAttente.quand, fenetres: enAttente.fenetres });
     return { ok: true };
   }
   return { ok: false };

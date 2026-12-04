@@ -345,6 +345,28 @@
     return (fenetres || []).map((f) => `${nom(f.fenetre)} ${f.reste === null || f.reste === undefined ? "—" : `${Math.round(100 - f.reste)} %`}`).join(" · ");
   }
 
+  /** Chaque fenêtre garde le moment (ms) où elle a été lue : une lecture qui en complète une autre ne rajeunit pas les fenêtres plus vieilles. */
+  function horodaterFenetres(fenetres, quand) {
+    return (fenetres || []).map((f) => (f && typeof f.lu === "number" ? f : { ...f, lu: quand }));
+  }
+
+  /** Il y a combien de secondes (jamais négatif : l'horloge peut reculer). */
+  function ilYA(quand, maintenant) {
+    return Math.max(0, Math.round((maintenant - quand) / 1000));
+  }
+
+  /**
+   * Les fenêtres telles qu'envoyées à Atelier : pour chacune, depuis combien de secondes elle a été lue. Une durée et non
+   * une heure : l'horloge de chaque appareil peut être décalée; Atelier en déduit l'heure de lecture avec la sienne et
+   * ne laisse pas une lecture plus vieille (arrivée en retard) écraser une plus récente venue d'un autre appareil.
+   */
+  function fenetresPourAtelier(lecture, maintenant) {
+    return (lecture.fenetres || []).slice(0, 8).map(({ lu, ...f }) => {
+      const quand = typeof lu === "number" ? lu : lecture.quand;
+      return typeof quand === "number" ? { ...f, lu_il_y_a: ilYA(quand, maintenant) } : f;
+    });
+  }
+
   /** Empreinte d'une lecture : les % et le nombre de resets gratuits (pas les secondes des réinitialisations, qui bougent à chaque lecture). */
   function empreinteLecture(lecture) {
     const f = (lecture.fenetres || []).map((x) => `${x.fenetre}=${x.reste}`).sort().join("|");
@@ -510,5 +532,5 @@
     }
   }
 
-  racine.AtelierLogique = { FORMATS_SEMAINE, retourSemaine, utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, decisionEnvoi, fusionnerLectures, lireLimiteClaude, lireOctetsClaude, structureProto, compteDansReponse, orgDansChemin, cheminSansId, resumeFenetres, empreinteLecture, temoinsDeSession, adresseCompteGoogle };
+  racine.AtelierLogique = { FORMATS_SEMAINE, retourSemaine, utilisePct, retourCourt, retourLong, fenetresPrincipales, fraicheur, depuisTexte, momentTexte, adresseSure, versionPlusRecente, lireUsageClaude, trouverCourriel, courrielDansTexte, lirePanneauAntigravity, decisionEnvoi, fusionnerLectures, lireLimiteClaude, lireOctetsClaude, structureProto, compteDansReponse, orgDansChemin, cheminSansId, resumeFenetres, empreinteLecture, horodaterFenetres, ilYA, fenetresPourAtelier, temoinsDeSession, adresseCompteGoogle };
 })(typeof globalThis !== "undefined" ? globalThis : self);
