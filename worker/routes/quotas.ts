@@ -45,9 +45,14 @@ export async function construireQuotas(db: D1Database, maintenant: Date): Promis
 }
 
 /** Écrit une fenêtre lue automatiquement, et note une remontée si le quota revient avant son heure prévue. */
-export async function ecrireFenetre(db: D1Database, compteId: number, fenetre: string, utilisePct: number, reinitLe: string | null, origine: string, maintenant: Date): Promise<void> {
-  const avant = await db.prepare("SELECT utilise_pct, bloque, reinit_le FROM quotas WHERE compte_id = ? AND fenetre = ?").bind(compteId, fenetre)
-    .first<{ utilise_pct: number | null; bloque: number; reinit_le: string | null }>();
+/**
+ * Écrit une fenêtre lue à « maintenant » (le moment de la lecture). Si Atelier a déjà une lecture plus récente
+ * (venue d'un autre appareil, par exemple), rien n'est écrit : des chiffres plus vieux n'écrasent jamais des plus récents.
+ */
+export async function ecrireFenetre(db: D1Database, compteId: number, fenetre: string, utilisePct: number, reinitLe: string | null, origine: string, maintenant: Date): Promise<boolean> {
+  const avant = await db.prepare("SELECT utilise_pct, bloque, reinit_le, maj_le FROM quotas WHERE compte_id = ? AND fenetre = ?").bind(compteId, fenetre)
+    .first<{ utilise_pct: number | null; bloque: number; reinit_le: string | null; maj_le: string | null }>();
+  if (avant?.maj_le && Date.parse(avant.maj_le) > maintenant.getTime()) return false;
   const resteAvant = avant ? (avant.bloque ? 0 : avant.utilise_pct === null ? null : Math.round(100 - avant.utilise_pct)) : null;
   const resteApres = Math.round(100 - utilisePct);
   const maj = maintenant.toISOString();
@@ -59,13 +64,15 @@ export async function ecrireFenetre(db: D1Database, compteId: number, fenetre: s
     ecritures.push(db.prepare("INSERT INTO remontees (compte_id, fenetre, avant_reste, apres_reste, le) VALUES (?, ?, ?, ?, ?)").bind(compteId, fenetre, resteAvant, resteApres, maj));
   }
   await db.batch(ecritures);
+  return true;
 }
 
 /** Resets gratuits encore disponibles sur un compte Claude; annonce ceux qui viennent d'apparaître. */
 async function noterResetsDisponibles(db: D1Database, compteId: number, resets: { expire_le: number | null }[], maintenant: Date): Promise<void> {
   const fins = resets.map((r) => r.expire_le).filter((x): x is number => x !== null).sort((a, b) => a - b);
   const prochaineFin = fins.length ? new Date(fins[0] * 1000).toISOString() : null;
-  const avant = await db.prepare("SELECT nombre FROM resets_compte WHERE compte_id = ?").bind(compteId).first<{ nombre: number }>();
+  const avant = await db.prepare("SELECT nombre, maj_le FROM resets_compte WHERE compte_id = ?").bind(compteId).first<{ nombre: number; maj_le: string | null }>();
+  if (avant?.maj_le && Date.parse(avant.maj_le) > maintenant.getTime()) return; // déjà une lecture plus récente
   await db.prepare(`INSERT INTO resets_compte (compte_id, nombre, prochaine_fin, maj_le) VALUES (?, ?, ?, ?)
     ON CONFLICT(compte_id) DO UPDATE SET nombre = excluded.nombre, prochaine_fin = excluded.prochaine_fin, maj_le = excluded.maj_le`)
     .bind(compteId, resets.length, prochaineFin, maintenant.toISOString()).run();
@@ -98,22 +105,29 @@ routesQuotas.post("/quotas/claude", async (c) => {
   return c.body(null, 204);
 });
 
-const fenetreLue = z.object({ fenetre: z.string().min(1).max(60), reste: z.number().min(0).max(100), reinit_le: z.number().int().positive().nullable() }).strict();
+// lu_il_y_a (facultatif) : il y a combien de secondes les chiffres ont été lus à l'écran. Une lecture qui attendait
+// (Atelier injoignable, ordinateur fermé) arrive plus tard : elle garde sa vraie heure et ne remplace pas une lecture
+// plus récente venue d'un autre appareil. Une durée (et non une heure) : l'horloge de chaque appareil peut être décalée.
+const ilYA = z.number().int().min(0).optional();
+const fenetreLue = z.object({ fenetre: z.string().min(1).max(60), reste: z.number().min(0).max(100), reinit_le: z.number().int().positive().nullable(),
+  lu_il_y_a: ilYA }).strict();
 
 routesQuotas.post("/quotas/lecture", async (c) => {
   const b = await corps(c, z.object({
     type: z.enum(["claude", "google"]), courriel: z.string().email().max(200), origine: z.enum(["ecran", "serveur"]),
     fenetres: z.array(fenetreLue).min(1).max(8),
     resetsDisponibles: z.array(z.object({ expire_le: z.number().int().positive().nullable() }).strict()).max(20).optional(),
+    lu_il_y_a: ilYA,
   }).strict());
   if (!b || b.fenetres.some((f) => !fenetreValide(b.type, f.fenetre))) return invalide(c);
   const compteId = await compteDuCourriel(c.env.DB, b.courriel.toLowerCase(), b.type);
   if (!compteId) return c.body(null, 202);
-  const maintenant = new Date();
+  const maintenant = Date.now();
+  const lu = (ilYa?: number) => new Date(maintenant - (ilYa ?? 0) * 1000); // sans durée (anciennes extensions) : maintenant
   for (const f of b.fenetres) {
-    await ecrireFenetre(c.env.DB, compteId, f.fenetre, 100 - f.reste, f.reinit_le === null ? null : new Date(f.reinit_le * 1000).toISOString(), b.origine, maintenant);
+    await ecrireFenetre(c.env.DB, compteId, f.fenetre, 100 - f.reste, f.reinit_le === null ? null : new Date(f.reinit_le * 1000).toISOString(), b.origine, lu(f.lu_il_y_a ?? b.lu_il_y_a));
   }
-  if (b.type === "claude" && b.resetsDisponibles) await noterResetsDisponibles(c.env.DB, compteId, b.resetsDisponibles, maintenant);
+  if (b.type === "claude" && b.resetsDisponibles) await noterResetsDisponibles(c.env.DB, compteId, b.resetsDisponibles, lu(b.lu_il_y_a));
   return c.body(null, 204);
 });
 

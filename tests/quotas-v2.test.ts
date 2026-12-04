@@ -107,6 +107,32 @@ describe("entrée des lectures à l'écran", () => {
     expect(r).toEqual([{ compte_id: 1, fenetre: "semaine", avant_reste: 30, apres_reste: 100 }]);
   });
 
+  it("plusieurs appareils : une lecture plus vieille, arrivée en retard, n'écrase pas une plus récente", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
+    // Le Mac lit il y a 1 min (40 % restants); le PC envoie ensuite une lecture qui attendait depuis 10 min (90 %).
+    const avant = Date.now();
+    expect((await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", lu_il_y_a: 60, fenetres: [{ fenetre: "session", reste: 40, reinit_le: null, lu_il_y_a: 60 }] })).status).toBe(204);
+    expect((await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", lu_il_y_a: 600, fenetres: [{ fenetre: "session", reste: 90, reinit_le: null, lu_il_y_a: 600 }, { fenetre: "semaine", reste: 70, reinit_le: null, lu_il_y_a: 600 }] })).status).toBe(204);
+    const l = (await db.prepare("SELECT fenetre, utilise_pct, maj_le FROM quotas WHERE compte_id = 1 ORDER BY fenetre").all<{ fenetre: string; utilise_pct: number; maj_le: string }>()).results;
+    expect(l.map((x) => [x.fenetre, x.utilise_pct])).toEqual([["semaine", 30], ["session", 60]]); // la plus récente reste; « semaine » n'avait rien de plus récent
+    const age = (x: { maj_le: string }) => (avant - Date.parse(x.maj_le)) / 1000;
+    expect(age(l[0])).toBeGreaterThan(595); expect(age(l[0])).toBeLessThan(605); // avec sa vraie heure de lecture
+    expect(age(l[1])).toBeGreaterThan(55); expect(age(l[1])).toBeLessThan(65);
+    // Une lecture plus récente remplace, bien sûr.
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "session", reste: 35, reinit_le: null, lu_il_y_a: 5 }] });
+    expect((await db.prepare("SELECT utilise_pct FROM quotas WHERE compte_id = 1 AND fenetre = 'session'").first<any>()).utilise_pct).toBe(65);
+  });
+
+  it("sans durée (extensions d'avant) : la lecture compte pour maintenant; durée négative refusée", async () => {
+    await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "session", reste: 50, reinit_le: null }] });
+    const x = await db.prepare("SELECT maj_le FROM quotas WHERE compte_id = 1").first<{ maj_le: string }>();
+    expect(Math.abs(Date.now() - Date.parse(x!.maj_le))).toBeLessThan(10_000);
+    await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "session", reste: 20, reinit_le: null }] });
+    expect((await db.prepare("SELECT utilise_pct FROM quotas WHERE compte_id = 1 AND fenetre = 'session'").first<any>()).utilise_pct).toBe(80);
+    expect((await lire({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", lu_il_y_a: -5, fenetres: [{ fenetre: "session", reste: 20, reinit_le: null }] })).status).toBe(400);
+  });
+
   it("vue des quotas : étoiles, adresse d'ouverture, origine", async () => {
     await db.batch([
       db.prepare("INSERT INTO courriels_ia VALUES ('c2@exemple.ca', 'claude', 2)"),
@@ -133,6 +159,13 @@ describe("resets gratuits par compte et jeton du serveur", () => {
     await db.prepare("INSERT INTO courriels_ia VALUES ('c1@exemple.ca', 'claude', 1)").run();
   });
   const corpsClaude = (resets: unknown[]) => ({ type: "claude", courriel: "c1@exemple.ca", origine: "ecran", fenetres: [{ fenetre: "semaine", reste: 50, reinit_le: null }], resetsDisponibles: resets });
+
+  it("resets gratuits : une lecture plus vieille, arrivée en retard, ne change pas le nombre", async () => {
+    const s = Math.floor(Date.now() / 1000);
+    await lire({ ...corpsClaude([]), lu_il_y_a: 30 });
+    await lire({ ...corpsClaude([{ expire_le: s + 86400 }]), lu_il_y_a: 900 });
+    expect((await db.prepare("SELECT nombre FROM resets_compte WHERE compte_id = 1").first<any>()).nombre).toBe(0);
+  });
 
   it("un reset gratuit disponible est gardé, montré et annoncé une seule fois", async () => {
     const fin = Math.floor(Date.parse("2026-12-10T22:00:00Z") / 1000);
