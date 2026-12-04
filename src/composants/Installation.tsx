@@ -5,14 +5,15 @@ export function ReglageExtension() {
   return (
     <section className="carte">
       <h2>Extension Chrome</h2>
-      <p className="discret">Elle lit tes quotas quand tu ouvres ta page Usage sur claude.ai ou « View Usage » dans Antigravity, et le bouton « Ouvrir » change de compte pour toi. Elle n'envoie rien à Google ni à Anthropic, et tes sessions restent sur ton ordinateur.</p>
+      <p className="discret">Elle lit tes quotas chaque fois que tu les vois sur claude.ai (page Usage ou sous une conversation) ou dans « View Usage » d'Antigravity, et le bouton « Ouvrir » change de compte pour toi. Elle n'envoie rien à Google ni à Anthropic, et tes sessions restent sur ton ordinateur.</p>
       <p><strong>Sur Windows (avec mises à jour automatiques) :</strong></p>
       <ol className="etapes">
         <li>Ouvre PowerShell (touche Windows, tape « PowerShell », Entrée).</li>
         <li>Colle cette ligne, puis Entrée : <code>{commande}</code> <button type="button" className="bouton-doux" onClick={() => navigator.clipboard?.writeText(commande)}>Copier</button></li>
         <li>Chrome s'ouvre sur <code>chrome://extensions</code> : retire l'ancienne « Atelier – quotas », active « Mode développeur », clique « Charger l'extension non empaquetée » et colle le chemin (déjà copié).</li>
       </ol>
-      <p className="discret">C'est tout : ensuite, chaque nouvelle version s'installe toute seule (vérification toutes les 10 minutes), et la fenêtre de l'extension a un bouton « Mettre à jour maintenant ».</p>
+      <p className="discret">C'est tout : ensuite, chaque nouvelle version s'installe toute seule (vérification toutes les 30 minutes, sans fenêtre), et la fenêtre de l'extension a un bouton « Mettre à jour maintenant ».</p>
+      <p className="discret">Une fenêtre de terminal s'ouvre et se referme toute seule de temps en temps ? Elle vient d'une installation d'avant le 4 décembre : recolle la ligne ci-dessus une fois dans PowerShell, et elle ne reviendra plus.</p>
       <p><strong>Sur Mac (avec mises à jour automatiques) :</strong></p>
       <ol className="etapes">
         <li>Ouvre le Terminal (Cmd+Espace, tape « Terminal », Entrée).</li>
