@@ -10,7 +10,7 @@ after(async () => { await navigateur.close(); site.fermer(); });
 function accueilVitrine() {
   const a = accueilExemple();
   const [iptv, pistes, sport] = a.enCours;
-  Object.assign(iptv, { logo: "/api/projets/1/logo?forme=icone", apercu: "/api/projets/1/apercu?v=1", site: "https://iptv.exemple.dev", description: "Tes chaînes télé, à la maison" });
+  Object.assign(iptv, { logo: "/api/projets/1/logo?forme=icone", apercu: "/api/projets/1/apercu?v=1", apercuSource: "site", site: "https://iptv.exemple.dev", description: "Tes chaînes télé, à la maison" });
   Object.assign(pistes, { logo: "/api/projets/3/logo?forme=plein", apercu: null, apercuEtat: "cadenas", site: "https://pistes.exemple.dev", description: "Tes pistes et ta banque de réponses", avancement: 98 });
   Object.assign(sport, { logo: "/api/projets/4/logo?forme=libre", apercu: null, site: null, avancement: 100, prochaineEtape: "Comparer les gardiens", liensRapides: [{ nom: "GitHub", url: "https://github.com/moi/sport" }] });
   return a;
@@ -148,20 +148,21 @@ test("Sans projet en cours, les deux dispositions le disent simplement", async (
   }
 });
 
-test("Fiche projet : photo du site, reprendre la photo, message si le site a un cadenas", async () => {
+test("Fiche projet : image du projet, reprendre la photo, message si le site a un cadenas", async () => {
   const detail = {
     ...accueilVitrine().enCours[0], notes: "", enCours: "", statutChoisi: null, remplacePar: null, logoSource: "projet",
-    liens: [], depots: [], commits: [], jalonsEtat: "aucun", jalons: [], apercuEtat: "ok", apercuQuand: "il y a 2 heures",
+    liens: [], depots: [], commits: [], jalonsEtat: "aucun", jalons: [], apercuEtat: "ok", apercuQuand: "il y a 2 heures", imageDepotChemin: null,
   };
   let etat = "ok";
   const { page, envois, fermer } = await ouvrir(navigateur, `${site.url}/projet/1`, {
     reponses: { "GET /api/projets/1": () => ({ ...detail, apercuEtat: etat }), "POST /api/projets/1/apercu": () => { etat = "cadenas"; return { etat: "cadenas" }; } },
   });
-  await page.getByRole("heading", { name: "Le site" }).waitFor();
-  await page.getByText("Photo prise il y a 2 heures").waitFor();
+  await page.getByRole("heading", { name: "Image du projet" }).waitFor();
+  await page.getByText("Photo du site, prise par Atelier").waitFor();
+  await page.getByText("(il y a 2 heures)").waitFor();
   await page.waitForFunction(() => { const i = document.querySelector(".photo-site .apercu img"); return i && i.complete && i.naturalWidth > 0; });
-  await page.getByRole("button", { name: "Reprendre la photo" }).click();
-  await page.getByRole("status").getByText(/fermé par un cadenas/).waitFor();
+  await page.getByRole("button", { name: "Reprendre la photo du site" }).click();
+  await page.getByRole("status").getByText(/fermé par un cadenas/).first().waitFor();
   assert.ok(envois.some((x) => x.methode === "POST" && x.chemin === "/api/projets/1/apercu"));
   await fermer();
 });

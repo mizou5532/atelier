@@ -37,7 +37,9 @@ export const LOGOS_FORMES = {
   libre: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 8l6 16h16l-13 10 5 18-14-11-14 11 5-18-13-10h16z" fill="#EA580C"/></svg>`,
 };
 
-const carte = (o) => ({ icone: null, logo: null, apercu: null, apercuEtat: null, site: null, description: null, historique: [], deltaSemaine: null, heuresSemaine: 0, voyant: null, jalonsResume: null, jalonsAValider: false, estimeParIA: false, derniereEtape: undefined, prochaineEtape: undefined, enTravail: false, ficheAVerifier: false, liensRapides: [], nbDepots: 1, proposition: {}, avancement: null, statut: "en_cours", ...o });
+const carte = (o) => ({ icone: null, logo: null, apercu: null, apercuEtat: null, apercuSource: null, siteMort: false, site: null, description: null, historique: [], deltaSemaine: null, heuresSemaine: 0, voyant: null, jalonsResume: null, jalonsAValider: false, estimeParIA: false, derniereEtape: undefined, prochaineEtape: undefined, enTravail: false, ficheAVerifier: false, liensRapides: [], nbDepots: 1, proposition: {}, avancement: null, statut: "en_cours", ...o });
+
+export { carte as carteExemple };
 
 export function accueilExemple() {
   return {

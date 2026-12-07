@@ -15,6 +15,11 @@ export type Env = {
   NAVIGATEUR?: Fetcher;
   /** « 1 » dans les tests : aucune photo de site n'est prise avec le vrai navigateur. */
   SANS_NAVIGATEUR?: string;
+  /** Jeton de service Cloudflare Access qui laisse le photographe entrer dans tes sites protégés (secrets). */
+  PHOTO_ACCES_ID?: string;
+  PHOTO_ACCES_SECRET?: string;
+  /** Adresse d'Atelier lui-même : on ne le photographie pas (ses données ne s'afficheraient pas). */
+  ADRESSE_ATELIER?: string;
 };
 
 export type ProjetBrut = {
@@ -24,6 +29,9 @@ export type ProjetBrut = {
   jalons_etat?: "aucun" | "propose" | "valide"; jalons_vus_pour?: string | null; icone?: string | null;
   logo?: string | null; logo_source?: "projet" | "site" | "ia" | "retire" | null; logo_maj?: string | null; nom_auto?: number; decouverte_pour?: string | null;
   apercu?: string | null; apercu_maj?: string | null; apercu_site?: string | null; apercu_essai?: string | null; apercu_etat?: "ok" | "cadenas" | "echec" | null;
+  apercu_http?: number | null; image_main?: string | null; image_main_maj?: string | null;
+  image_depot?: string | null; image_depot_chemin?: string | null; image_depot_maj?: string | null;
+  illustration?: string | null; illustration_maj?: string | null; illustration_pour?: string | null;
 };
 
 export type DepotBrut = {

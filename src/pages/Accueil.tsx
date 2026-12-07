@@ -14,6 +14,8 @@ import { BasculeTheme } from "../composants/ChoixTheme";
 import { usePreferences } from "../preferences";
 import { Vitrine } from "../composants/Vitrine";
 import { Etagere } from "../composants/Etagere";
+import { ChoixAffichage } from "../composants/ChoixAffichage";
+import { organiser } from "../organiser";
 
 const dateDuJour = () => {
   const t = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Montreal", weekday: "long", day: "numeric", month: "long" }).format(new Date());
@@ -33,6 +35,7 @@ export function Accueil() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [ouvert, setOuvert] = useState<string | null>(null);
   const [nouvelleIdee, setNouvelleIdee] = useState(false);
+  const [affichage, setAffichage] = useState(false);
 
   const charger = useCallback(async () => {
     try { setVue(await api.accueil()); setErreur(null); } catch { setErreur("Impossible de charger Atelier. Réessaie dans un instant."); }
@@ -55,11 +58,12 @@ export function Accueil() {
     await charger();
   };
 
-  if (!vue) return <main className="page"><p className="discret">{erreur ?? "Chargement…"}</p></main>;
+  if (!vue) return <main className="page page-accueil"><p className="discret">{erreur ?? "Chargement…"}</p></main>;
   const tous = [...vue.enCours, ...vue.endormis, ...vue.idees, ...vue.archives];
+  const groupes = organiser(vue.enCours, prefs);
 
   return (
-    <main className="page">
+    <main className="page page-accueil">
       <header className="entete">
         <div>
           <p className="discret">{dateDuJour()}{vue.maj.derniereReussite ? ` · à jour ${relatif(vue.maj.derniereReussite, new Date())}` : ""}</p>
@@ -69,6 +73,7 @@ export function Accueil() {
           <button className="bouton-doux" onClick={() => setRecherche("")} aria-label="Chercher (Ctrl+K)">Chercher <kbd>Ctrl K</kbd></button>
           <LienInterne vers="/semaine" className="bouton-doux">Ma semaine</LienInterne>
           <LienInterne vers="/quotas" className="bouton-doux">Quotas</LienInterne>
+          <button className="bouton-doux" aria-expanded={affichage} onClick={() => setAffichage(!affichage)}>Affichage</button>
           <LienInterne vers="/reglages" className="bouton-doux">Réglages</LienInterne>
           <BasculeTheme />
           <button className="bouton-doux" onClick={() => agir(api.rafraichir, "La mise à jour n'a pas marché. Les dernières données connues restent affichées.")}>Rafraîchir</button>
@@ -95,14 +100,30 @@ export function Accueil() {
 
       {prefs.sections.quotas && vue.quotas.length > 0 && <section className="bulles" aria-label="Quotas IA">{vue.quotas.map((q) => <BulleQuota key={q.compteId} quota={q} />)}</section>}
 
-      {prefs.disposition === "vitrine" ? <Vitrine cartes={vue.enCours} />
-        : prefs.disposition === "etagere" ? <Etagere cartes={vue.enCours} />
-        : (
-          <section aria-label="En cours" className="grille">
-            {vue.enCours.map((c) => <CarteProjet key={c.id} carte={c} />)}
-            {vue.enCours.length === 0 && <p className="discret">Aucun projet en cours.</p>}
-          </section>
-        )}
+      {affichage && (
+        <section className="panneau-affichage" aria-label="Affichage">
+          <div className="panneau-affichage-tete">
+            <h2>Affichage</h2>
+            <LienInterne vers="/reglages" className="discret">Tous les réglages ›</LienInterne>
+            <button className="bouton-doux" onClick={() => setAffichage(false)}>Fermer</button>
+          </div>
+          <ChoixAffichage />
+        </section>
+      )}
+
+      {prefs.disposition === "etagere" ? <Etagere cartes={groupes.flatMap((g) => g.cartes)} />
+        : vue.enCours.length === 0 ? <p className="discret">Aucun projet en cours.</p>
+        : groupes.map((g) => (
+          <div key={g.cle} className="groupe-projets">
+            {g.titre && <h2 className="groupe-titre">{g.titre} <span>{g.cartes.length}</span></h2>}
+            {prefs.disposition === "vitrine" ? <Vitrine cartes={g.cartes} />
+              : (
+                <section aria-label="En cours" className="grille">
+                  {g.cartes.map((c) => <CarteProjet key={c.id} carte={c} />)}
+                </section>
+              )}
+          </div>
+        ))}
 
       {prefs.sections.calendrier && <Calendrier />}
 
